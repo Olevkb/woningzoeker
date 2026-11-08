@@ -87,12 +87,18 @@ def m2(tekst: str) -> int | None:
 # Een kenmerkenlijst is 'label getal' (Kamers 2 Slaapkamers 1) of 'getal label' (4 kamers 3 slaapkamers).
 # Staat er geen getal vóór het label, dan hoort het getal erna bij dat label.
 _NA_LABEL = r"(?<!\d\s)(?<!\d)\b"
-_KAMERS_WAARDE = re.compile(_NA_LABEL + r"((?:aantal\s+)?(?:kamers|rooms))\s*:?\s*(\d{1,2})(?=\s+(?:aantal\s+)?(?:slaapkamers?|bedrooms?)\b)", re.I)
+# een rij 'label getal' vóór de slaapkamers, bv. 'Kamers 3 Badkamers 1 Slaapkamers 2' (ViaDaan, 8 nov)
+_KETEN = re.compile(
+    _NA_LABEL + r"(?:(?:aantal\s+)?(?:kamers|rooms|badkamers?|bathrooms?|toiletten|toilets?|woonlagen|verdiepingen|floors?)\s*:?\s*\d{1,2}\s+)+"
+    r"(?=(?:aantal\s+)?(?:slaapkamers?|bedrooms?)\b)",
+    re.I,
+)
 
 
 def _kenmerken(tekst: str) -> str:
     tekst = re.sub(r"(\d)\s?m\s([23])\b", lambda m: m[1] + ("m²" if m[2] == "2" else "m³"), tekst)  # '61m 2', '153m 3'
-    return _KAMERS_WAARDE.sub(r"\1 \2 |", tekst)  # 'Kamers 2 Slaapkamers 1': die 2 is het aantal kamers
+    # 'Kamers 2 Slaapkamers 1': die 2 hoort bij Kamers, dus scheiden voordat '2 Slaapkamers' gelezen wordt
+    return _KETEN.sub(lambda m: re.sub(r"(\d{1,2})\s+", r"\1 | ", m.group(0)), tekst)
 
 
 def slaapkamers(tekst: str) -> int | None:

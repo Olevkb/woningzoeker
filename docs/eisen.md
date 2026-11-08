@@ -89,3 +89,11 @@ Bij e-mailalerts van Pararius/Funda en bij Rentola-advertenties zonder beschrijv
 3. Lukt beide niet, dan komt de woning als kort bericht met **❔ ZELF CHECKEN** bovenaan, zonder foto.
 
 Verder: gaat de prijs van een eerder afgewezen woning omlaag, dan wordt hij opnieuw bekeken en gemeld met "📉 prijs verlaagd".
+
+## 10. Strenger lezen (8 november)
+
+Twee van de acht meldingen tussen 4 en 8 november waren fout, en bij geen van beide stond het in de advertentie toen de zoeker die las.
+
+1. **Regels per makelaar.** Sommige makelaars zetten hun regels op een algemene pagina in plaats van in elke advertentie. vb&t ("Ben je student, dan kun je helaas niet bij ons huren", ook geen garantstelling) en Verhuurtbeter (nu geen woningen voor studenten of garantstellers) worden overgeslagen. Rotsvast krijgt het label "studenten welkom met een ouderverklaring". De regels staan in `config.yaml` onder `makelaarbeleid`. Eén keer per week kijkt de zoeker of de zin nog op die pagina staat; zo niet, dan komt er een bericht.
+2. **Vaste velden van de site.** Kamernet heeft een veld voor wie er mag huren (student, werkende student, werkend, werkzoekend). Staat student er niet bij, dan valt de woning af. Alleen "werkende student": ⚠️ waarschuwing.
+3. **Opnieuw lezen.** Gemelde woningen worden 2, 6 en 24 uur na de melding opnieuw gelezen. Is er dan een beperking bijgekomen (bv. "Not suitable for students") of staat hij op gereserveerd of verhuurd, dan volgt een bericht "❌ Toch niet geschikt". Woningen uit e-mailalerts kunnen niet opnieuw gelezen worden.

@@ -34,7 +34,8 @@ class Opslag:
             """
         )
         kolommen = {r[1] for r in self.db.execute("PRAGMA table_info(gezien)")}
-        for kolom, soort in (("adres", "TEXT"), ("bron", "TEXT"), ("prijs", "INTEGER"), ("postcode", "TEXT")):  # toegevoegd na de eerste versie
+        for kolom, soort in (("adres", "TEXT"), ("bron", "TEXT"), ("prijs", "INTEGER"), ("postcode", "TEXT"),
+                             ("titel", "TEXT"), ("herlezen", "INTEGER")):  # toegevoegd na de eerste versie
             if kolom not in kolommen:
                 self.db.execute(f"ALTER TABLE gezien ADD COLUMN {kolom} {soort}")
         self.db.execute("CREATE INDEX IF NOT EXISTS gezien_adres ON gezien(adres)")
@@ -88,10 +89,33 @@ class Opslag:
 
     def markeer(self, w: Woning, gemeld: bool, reden: str = ""):
         self.db.execute(
-            "INSERT OR REPLACE INTO gezien (sleutel, dubbel, adres, bron, gemeld, reden, url, tijd, prijs, postcode) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (w.sleutel, w.dubbel_sleutel, w.adres_sleutel, w.bron, int(gemeld), reden, w.url, datetime.now().isoformat(), w.prijs, w.postcode),
+            "INSERT OR REPLACE INTO gezien (sleutel, dubbel, adres, bron, gemeld, reden, url, tijd, prijs, postcode, titel) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (w.sleutel, w.dubbel_sleutel, w.adres_sleutel, w.bron, int(gemeld), reden, w.url, datetime.now().isoformat(), w.prijs,
+             w.postcode, w.adres or w.straat),
         )
+        self.db.commit()
+
+    def te_herlezen(self, uren: tuple[int, ...]) -> list[tuple]:
+        """Gemelde woningen die toe zijn aan een nieuwe controle: (sleutel, bron, url, prijs, titel, nieuwe stand).
+
+        Stand = hoeveel van de momenten in 'uren' al voorbij zijn. Alleen woningen van de afgelopen dag.
+        """
+        nu = datetime.now()
+        grens = (nu - timedelta(hours=uren[-1] + 2)).isoformat()
+        uit = []
+        for sleutel, bron, url, prijs, titel, tijd, stand in self.db.execute(
+            "SELECT sleutel, bron, url, prijs, titel, tijd, COALESCE(herlezen, 0) FROM gezien "
+            "WHERE gemeld = 1 AND tijd > ? AND COALESCE(herlezen, 0) < ?",
+            (grens, len(uren)),
+        ):
+            nieuw = sum(nu - datetime.fromisoformat(tijd) >= timedelta(hours=u) for u in uren)
+            if nieuw > stand:
+                uit.append((sleutel, bron, url, prijs, titel, nieuw))
+        return uit
+
+    def herlezen(self, sleutel: str, stand: int):
+        self.db.execute("UPDATE gezien SET herlezen = ? WHERE sleutel = ?", (stand, sleutel))
         self.db.commit()
 
     def geo_haal(self, sleutel: str) -> dict | None:

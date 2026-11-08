@@ -36,6 +36,8 @@ class Woning:
     verhuurder: str = ""  # wie adverteert, als de site dat toont: 'particulier', 'makelaar' of een bedrijfsnaam
     gratis_reageren: bool = False  # de site laat iedereen gratis reageren op deze advertentie
     gratis_bij: tuple[str, str] | None = None  # (site, link) waar dezelfde woning gratis te bereiken is
+    afgewezen: str = ""  # een vast veld van de site zegt dat het niet kan, bv. Kamernet 'alleen werkenden'
+    opmerkingen: list[str] = field(default_factory=list)  # labels uit vaste velden van de site
     hints: list[str] = field(default_factory=list)  # losse tekst waar het adres waarschijnlijk in staat
     # ingevuld tijdens het filteren
     wijk: str = ""

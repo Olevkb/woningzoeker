@@ -51,6 +51,13 @@ class Telegram:
                 pass  # foto werd niet geaccepteerd, stuur dan alleen tekst
         self._stuur("sendMessage", text=tekst, parse_mode="HTML", reply_markup=knoppen, disable_web_page_preview=True)
 
+    def correctie(self, titel: str, prijs: int, bron: str, url: str, reden: str):
+        """Een eerder gemelde woning blijkt bij opnieuw lezen toch niet te kunnen."""
+        tekst = (f"❌ <b>Toch niet geschikt: {html.escape(titel or 'woning')}</b> ({euro(prijs)}, via {html.escape(bron)})\n"
+                 f"{html.escape(waarom(reden))}")
+        self._stuur("sendMessage", text=tekst, parse_mode="HTML", disable_web_page_preview=True,
+                    reply_markup={"inline_keyboard": [[{"text": "👉 Bekijk advertentie", "url": url}]]})
+
     def gratis_route(self, w: Woning):
         """Eerder gemeld via een betaalde site, en nu ook gevonden op een site waar reageren gratis is."""
         site, url = w.gratis_bij
@@ -148,6 +155,17 @@ def opmaak_kort(w: Woning, cfg: dict) -> str:
         regels.append(route)
     regels.extend(e(label) for label in w.labels)
     return "\n".join(regels)
+
+
+def waarom(reden: str) -> str:
+    """Afwijzingsreden van het filter als zin voor in een correctiebericht."""
+    if reden.startswith("tekst: "):
+        return f"De advertentie zegt nu: {reden[len('tekst: '):]}"
+    if reden.startswith("voorwaarden: "):
+        return reden[len("voorwaarden: "):]
+    if reden in ("gereserveerd", "verhuurd", "onder optie"):
+        return f"Staat nu op '{reden}'."
+    return f"Nieuw in de advertentie: {reden}"
 
 
 def euro(bedrag: float) -> str:

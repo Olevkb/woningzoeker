@@ -4,6 +4,19 @@ from . import Bron, tijdstip
 
 APPARTEMENT = 2  # Kamernet listingType / searchCategories
 VERHUURDERS = {1: "particulier", 4: "makelaar"}  # landlordTypeId; 8 ('Overige') is een bedrijf met eigen naam
+# candidateStatusId, op de pagina 'Bezigheid'; leeg = 'Iedereen welkom'
+STUDENT, WERKENDE_STUDENT = 1, 2
+BEZIGHEID = {STUDENT: "student", WERKENDE_STUDENT: "werkende student", 4: "werkend", 8: "werkzoekend"}
+
+
+def bezigheid_oordeel(ids) -> tuple[str, str]:
+    """(reden om af te wijzen, label) uit Kamernets veld voor wie er mag huren."""
+    if not isinstance(ids, list) or not ids or STUDENT in ids:
+        return "", ""
+    wie = ", ".join(BEZIGHEID.get(i, str(i)) for i in ids)
+    if WERKENDE_STUDENT in ids:
+        return "", f"⚠️ Kamernet: alleen werkende studenten ({wie})"
+    return f"Kamernet: geen studenten (alleen {wie})", ""
 
 
 class Kamernet(Bron):
@@ -53,5 +66,8 @@ class Kamernet(Bron):
         naam = d.get("landlordDisplayName") or ""
         w.verhuurder = VERHUURDERS.get(d.get("landlordTypeId")) or (naam if len(naam) > 2 else "")
         w.gratis_reageren = bool(d.get("isReactForFree")) or w.gratis_reageren
+        w.afgewezen, label = bezigheid_oordeel(d.get("candidateStatusId"))
+        if label and label not in w.opmerkingen:
+            w.opmerkingen.append(label)
         delen = (d.get("dutchTitle"), d.get("dutchDescription"), d.get("englishTitle"), d.get("englishDescription"))
         w.omschrijving = "\n".join(x for x in delen if x)

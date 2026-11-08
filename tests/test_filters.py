@@ -166,6 +166,30 @@ class Tekst(unittest.TestCase):
         for verwacht in ("⏳ tijdelijk contract (24 maanden)", "🎓 jongeren-/campuscontract"):
             self.assertTrue(any(l.startswith(verwacht) for l in labels), (verwacht, labels))
 
+    def test_onbekend_aantal_kamers_eerst_de_advertentie_lezen(self):
+        f = Filter(CFG)
+        lijst = woning(prijs=3000, slaapkamers=None, kamers=None)
+        self.assertIsNone(f.basis(lijst, voorlopig=True))  # kan 3 slaapkamers zijn
+        self.assertTrue(f.basis(woning(prijs=4800, slaapkamers=None, kamers=None), voorlopig=True).startswith("te duur"))
+        self.assertTrue(f.basis(woning(prijs=3000, slaapkamers=2), voorlopig=True).startswith("te duur"))
+        self.assertIsNone(f.basis(woning(prijs=3000, slaapkamers=3)))
+
+    def test_regels_die_de_makelaar_op_zijn_eigen_site_noemt(self):
+        # vb&t en Verhuurtbeter schrijven het niet in de advertentie maar op hun voorwaardenpagina (8 nov)
+        reden = self.f.basis(woning(bron="vb&t Verhuurmakelaars"), voorlopig=True)
+        self.assertEqual(reden, "voorwaarden: vb&t Verhuurmakelaars: geen studenten en geen garantstellers")
+        self.assertTrue(self.f.basis(woning(bron="Verhuurtbeter")).startswith("voorwaarden: Verhuurtbeter"))
+        self.assertIsNone(self.f.basis(woning(bron="Hausing")))
+        reden, labels = self.check("Mooi appartement met twee slaapkamers.", bron="Rotsvast")
+        self.assertIsNone(reden)
+        self.assertIn("🎓 Rotsvast: studenten welkom met een ouderverklaring", labels)
+
+    def test_vaste_velden_van_de_site(self):
+        self.assertEqual(self.f.basis(woning(afgewezen="Kamernet: geen studenten (alleen werkend)")),
+                         "voorwaarden: Kamernet: geen studenten (alleen werkend)")
+        _, labels = self.check("Mooi appartement.", opmerkingen=["⚠️ Kamernet: alleen werkende studenten"])
+        self.assertEqual(labels[0], "⚠️ Kamernet: alleen werkende studenten")
+
     def test_lage_huur_wordt_gemeld_met_een_vlag(self):
         # Saffierstraat en Granaatstraat via Rentola (4 nov): niet weglaten, wel opvallen
         for prijs in (932, 764):

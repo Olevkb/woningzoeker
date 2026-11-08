@@ -231,3 +231,15 @@ makelaars:
     url: https://www.hbhousing.nl/aanbod/huur/Amsterdam/
     link: (?i)^/aanbod/huur/amsterdam/[^/]+/[^/]+/?$
     plaats: Amsterdam
+
+  # --- toegevoegd 8 november 2026: verhuurmakelaars met heel Nederland op één lijst ---
+  - naam: FRIS Vastgoed
+    url: https://fris.nl/volledige-woningaanbod/?place=Amsterdam
+    link: ^/volledige-woningaanbod/[^/]+-amsterdam/$
+    plaats: Amsterdam
+    advertentie_lezen: false   # elke advertentielink toont de hele lijst; voorwaarden dus zelf checken
+
+  - naam: ViaDaan
+    url: https://viadaan.nl/aanbod   # heel Nederland, nieuwste ongeveer bovenaan; alleen de Amsterdamse links tellen
+    link: ^/aanbod/[^/]+-amsterdam-h\d+$
+    plaats: Amsterdam

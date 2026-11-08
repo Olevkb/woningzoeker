@@ -3,7 +3,7 @@
 import unittest
 from email.message import EmailMessage
 from email.utils import format_datetime
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from woningzoeker import tekst as t
 from woningzoeker.bronnen.gmail import Gmail
@@ -38,6 +38,8 @@ class Tekst(unittest.TestCase):
             ("Woonoppervlakte 71 m 2 Slaapkamers 2 Prijs € 4.250,- p/m", None, 2, 71),  # BIC Vastgoed
             ("Oppervlakte 80 m 2 Aantal kamers 1 Aantal slaapkamers 0 Beschikbaar per", 1, 0, 80),  # Hoen
             ("Kamers: 3 Slaapkamers: 2", 3, 2, None),
+            ("Details Oppervlakte 100m 2 Kamers 3 Badkamers 1 Slaapkamers 2 Toiletten 1", 3, 2, 100),  # ViaDaan
+            ("Kenmerken Badkamers 2 Slaapkamers 3 Woonlagen 1", None, 3, None),
         ]
         for tekst, kamers, slpk, m2 in gevallen:
             with self.subTest(tekst=tekst):
@@ -572,6 +574,125 @@ class ZelfdeWoning(unittest.TestCase):
         self.assertEqual(reden, "al gemeld via Hausing")
         z._meld_gratis_route(kamernet, reden)
         self.assertEqual(Melder.verstuurd, [])
+
+
+
+class Kamernet(unittest.TestCase):
+    def test_wie_mag_huren(self):
+        from woningzoeker.bronnen.kamernet import bezigheid_oordeel
+
+        # echte waarden van 8 nov; 1 = student, 2 = werkende student, 4 = werkend, 8 = werkzoekend
+        self.assertEqual(bezigheid_oordeel(None), ("", ""))  # 'Iedereen welkom'
+        self.assertEqual(bezigheid_oordeel([1, 2, 4, 8]), ("", ""))
+        self.assertEqual(bezigheid_oordeel([1, 2, 4]), ("", ""))
+        self.assertEqual(bezigheid_oordeel([4]), ("Kamernet: geen studenten (alleen werkend)", ""))  # Leliegracht, Singel
+        self.assertEqual(bezigheid_oordeel([4, 8])[0], "Kamernet: geen studenten (alleen werkend, werkzoekend)")
+        self.assertEqual(bezigheid_oordeel([2, 4, 8]), ("", "⚠️ Kamernet: alleen werkende studenten (werkende student, werkend, werkzoekend)"))
+
+
+class Herlezen(unittest.TestCase):
+    def maak(self):
+        import tempfile
+        from pathlib import Path
+
+        import yaml
+
+        from woningzoeker.__main__ import Zoeker
+        from woningzoeker.opslag import Opslag
+
+        cfg = yaml.safe_load((Path(__file__).resolve().parent.parent / "config.yaml").read_text(encoding="utf-8"))
+
+        class Melder:
+            def __init__(self):
+                self.correcties, self.teksten = [], []
+
+            def correctie(self, titel, prijs, bron, url, reden):
+                self.correcties.append((titel, reden))
+
+            def tekst(self, t):
+                self.teksten.append(t)
+
+        z = Zoeker.__new__(Zoeker)
+        z.cfg, z.opslag, z.melder, z.web = cfg, Opslag(Path(tempfile.mkdtemp()) / "t.db"), Melder(), None
+        return z, cfg
+
+    def meld(self, z, uren_geleden, **kw):
+        from woningzoeker.model import Woning
+
+        w = Woning(bron="Vastgoed Nederland", id="675332", url="https://www.vastgoednederland.nl/x", straat="Gasthuismolensteeg",
+                   huisnummer="6-2", prijs=2300, **kw)
+        z.opslag.markeer(w, True)
+        tijd = (datetime.now() - timedelta(hours=uren_geleden)).isoformat()
+        z.opslag.db.execute("UPDATE gezien SET tijd = ?", (tijd,))
+        return w
+
+    def test_later_toegevoegde_beperking_geeft_een_correctie(self):
+        from woningzoeker.filters import Filter
+
+        z, cfg = self.maak()
+        self.meld(z, 2.5)
+        tekst = {"nu": "Gasthuismolensteeg 6-2 Amsterdam. Omschrijving *Aanvragen enkel per mail* - Not suitable for students or guarantors"}
+
+        class Bron:
+            def details(self, web, w):
+                w.omschrijving = tekst["nu"]
+
+        z._bronnen = {"Vastgoed Nederland": Bron()}
+        z._herlees(Filter(cfg), droog=False)
+        self.assertEqual(z.melder.correcties, [("Gasthuismolensteeg 6-2", "tekst: 'Not suitable for students'")])
+        z._herlees(Filter(cfg), droog=False)  # na een correctie niet nog eens
+        self.assertEqual(len(z.melder.correcties), 1)
+
+    def test_niets_veranderd_dan_niets_sturen_en_drie_keer_lezen(self):
+        from woningzoeker.filters import Filter
+
+        z, cfg = self.maak()
+        self.meld(z, 1)
+        gelezen = []
+
+        class Bron:
+            def details(self, web, w):
+                gelezen.append(w.url)
+                w.omschrijving = "Gasthuismolensteeg 6-2: studenten met garantsteller welkom."
+
+        z._bronnen = {"Vastgoed Nederland": Bron()}
+        z._herlees(Filter(cfg), droog=False)
+        self.assertEqual(gelezen, [])  # nog geen 2 uur
+        for uren in (2.1, 6.1, 24.1):
+            z.opslag.db.execute("UPDATE gezien SET tijd = ?", ((datetime.now() - timedelta(hours=uren)).isoformat(),))
+            z._herlees(Filter(cfg), droog=False)
+            z._herlees(Filter(cfg), droog=False)  # dezelfde stap niet twee keer
+        self.assertEqual(len(gelezen), 3)
+        self.assertEqual(z.melder.correcties, [])
+
+    def test_oude_meldingen_en_alerts_worden_niet_gelezen(self):
+        from woningzoeker.filters import Filter
+
+        z, cfg = self.maak()
+        self.meld(z, 40)  # langer dan een dag geleden gemeld
+        z._bronnen = {}
+        self.assertEqual(z.opslag.te_herlezen((2, 6, 24)), [])
+        z._herlees(Filter(cfg), droog=False)
+        self.assertEqual(z.melder.correcties, [])
+
+    def test_wekelijkse_controle_van_de_voorwaarden(self):
+        z, cfg = self.maak()
+        pagina = {"vbt": "Ben je student, dan kun je helaas niet bij ons huren."}
+
+        class Web:
+            def html(self, url):
+                return pagina["vbt"] if "vbt" in url else "ouderverklaring bij studenten. geen woningen waar je met studenteninkomen/garantstellers in aanmerking kunt komen"
+
+        z.web = Web()
+        z._controleer_beleid()
+        self.assertEqual(z.melder.teksten, [])
+        pagina["vbt"] = "Studenten zijn van harte welkom."
+        z._controleer_beleid()  # binnen een week niet opnieuw kijken
+        self.assertEqual(z.melder.teksten, [])
+        z.opslag.meta_bewaar("beleid:vb&t Verhuurmakelaars", (datetime.now() - timedelta(days=8)).isoformat())
+        z._controleer_beleid()
+        self.assertEqual(len(z.melder.teksten), 1)
+        self.assertIn("vb&t Verhuurmakelaars heeft zijn voorwaarden aangepast", z.melder.teksten[0])
 
 
 if __name__ == "__main__":

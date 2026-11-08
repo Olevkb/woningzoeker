@@ -180,6 +180,22 @@ tekst:
     - (betaal|pay) .{0,30}(voor|before) (de )?(bezichtiging|viewing)
     - airbnb (betaling|payment)
 
+# Regels die een makelaar op zijn eigen site noemt, maar niet in elke advertentie (nagelezen op 8 nov 2026).
+# Eén keer per week kijkt de zoeker of de zin nog op die pagina staat; zo niet, dan stuurt hij een bericht.
+makelaarbeleid:
+  vb&t Verhuurmakelaars:
+    uitsluiten: geen studenten en geen garantstellers
+    pagina: https://vbtverhuurmakelaars.nl/toewijzingscriteria
+    zin: Ben je student, dan kun je helaas niet bij ons huren
+  Verhuurtbeter:
+    uitsluiten: op dit moment geen woningen voor studenten of garantstellers
+    pagina: https://www.verhuurtbeter.nl/FAQ
+    zin: geen woningen waar je met studenteninkomen/garantstellers in aanmerking kunt komen
+  Rotsvast:
+    label: "🎓 Rotsvast: studenten welkom met een ouderverklaring"
+    pagina: https://www.rotsvast.nl/faq/
+    zin: ouderverklaring bij studenten
+
 scan:
   # Hoe vaak de zoeker kijkt (in minuten), als hij lokaal met --loop draait. Op GitHub: elke 5 minuten.
   interval_minuten: 5

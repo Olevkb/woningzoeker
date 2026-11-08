@@ -20,8 +20,11 @@ ANDERE_WONINGEN = re.compile(
 
 
 class Makelaar(Bron):
-    def __init__(self, naam: str, url: str, link: str, plaats: str = "", alleen: str = "", query: str = ""):
+    def __init__(self, naam: str, url: str, link: str, plaats: str = "", alleen: str = "", query: str = "",
+                 advertentie_lezen: bool = True):
         self.naam = naam
+        # False: de advertentiepagina is niet los te lezen (FRIS toont daar de hele lijst), alleen het kaartje gebruiken
+        self.advertentie_lezen = advertentie_lezen
         self.url = url
         self.link = re.compile(link)
         # zelfde patroon voor elke plaats: om te zien of de site nog werkt als er even niets in Amsterdam is
@@ -73,7 +76,8 @@ class Makelaar(Bron):
         return uit
 
     def details(self, web: Web, w: Woning) -> None:
-        details(web, w)
+        if self.advertentie_lezen:
+            details(web, w)
 
 
 def details(web: Web, w: Woning) -> None:
@@ -93,6 +97,8 @@ def details(web: Web, w: Woning) -> None:
     if not w.foto and (og := soup.find("meta", property="og:image")):
         w.foto = og.get("content", "")
     for el in soup(WEG):
+        if el.name == "header" and el.find_parent(["main", "article"]):
+            continue  # kop van de advertentie zelf; ViaDaan zet daar de hele beschrijving in
         el.decompose()
     # blokken met andere woningen ('vergelijkbaar aanbod') weghalen, anders lezen we hún voorwaarden
     for el in soup.find_all(lambda tag: tag.has_attr("class") or tag.has_attr("id")):

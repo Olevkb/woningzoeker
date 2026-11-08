@@ -23,15 +23,16 @@ import yaml
 from .bronnen import Bron, maak_bronnen
 from .filters import Filter
 from .locatie import Locatie
-from .model import Woning
+from .model import Woning, _plat
 from .opslag import Opslag
 from .telegram import BETAALD_REAGEREN, Telegram, euro, opmaak, opmaak_kort
 from .web import Geweigerd, Web
 
 MAP = Path(__file__).resolve().parent.parent
 UREN_VOOR_WAARSCHUWING = 2  # zo lang onafgebroken mislukt = melding; korte storingen (time-outs, onderhoud) niet
+HERLEES_UREN = (2, 6, 24)  # gemelde woningen zo lang na de melding opnieuw lezen
 # afwijzingen die over de woning zelf gaan en dus ook gelden als dezelfde woning op een andere site staat
-VOORWAARDEN = ("tekst:", "inschrijven", "max ", "short stay")
+VOORWAARDEN = ("tekst:", "voorwaarden:", "inschrijven", "max ", "short stay")
 # afwijzingen die alleen zeggen dat díe site iets niet vermeldde; die gelden niet voor dezelfde woning elders
 ALLEEN_DIE_SITE = ("wijk onbekend", "geen prijs", "aantal slaapkamers onbekend", "eerste scan", "dubbel in deze scan", "al gemeld")
 # e-mailalerts bevatten alleen een samenvatting; de rest moet van dezelfde woning op een andere site komen
@@ -151,10 +152,64 @@ class Zoeker:
                 log.error("Melding mislukt voor %s: %s", w.url, e)
         if len(matches) > limiet and not droog:
             self.melder.tekst(f"… en nog {len(matches) - limiet} passende woningen. Die volgen bij de volgende scan.")
+        self._herlees(filt, droog)
         if not droog:
+            self._controleer_beleid()
             self.opslag.meta_bewaar("teller", teller)
             self._dagelijks(teller)
         return len(matches)
+
+    def _herlees(self, filt: Filter, droog: bool):
+        """Gemelde woningen na 2, 6 en 24 uur opnieuw lezen: makelaars zetten er soms later 'not suitable for students' bij."""
+        from .bronnen.makelaar import Makelaar
+
+        for sleutel, bron_naam, url, prijs, titel, stand in self.opslag.te_herlezen(HERLEES_UREN):
+            if not droog:
+                self.opslag.herlezen(sleutel, stand)  # ook als het lezen mislukt: niet elke scan opnieuw proberen
+            bron = self._bronnen.get(bron_naam)
+            if bron is None or not url or prijs is None:
+                continue  # bv. een woning uit een e-mailalert: die pagina is niet te lezen
+            w = Woning(bron=bron_naam, id=sleutel.split(":", 1)[-1], url=url, prijs=prijs, plaats="Amsterdam")
+            try:
+                bron.details(self.web, w)
+            except Exception as e:
+                log.debug("Herlezen %s mislukt: %s", url, e)
+                continue
+            straat = re.sub(r"\s*\d.*$", "", titel or "")
+            if isinstance(bron, Makelaar) and (not straat or _plat(straat) not in _plat(w.omschrijving)):
+                continue  # de pagina gaat niet (meer) over deze woning, bv. doorgestuurd naar het overzicht
+            reden = w.status or (f"voorwaarden: {w.afgewezen}" if w.afgewezen else "") or filt.tekst(w)
+            if not reden:
+                continue
+            log.info("  ↻ %-28s %s", (titel or "")[:28], reden)
+            if droog or not self.melder:
+                continue
+            try:
+                self.melder.correctie(titel, prijs, bron_naam, url, reden)
+                self.opslag.herlezen(sleutel, len(HERLEES_UREN))  # één correctie is genoeg
+            except Exception as e:
+                log.error("Correctie mislukt voor %s: %s", url, e)
+
+    def _controleer_beleid(self):
+        """Eén keer per week: staan de regels van makelaars (config: makelaarbeleid) nog op hun eigen site?"""
+        from bs4 import BeautifulSoup
+
+        for naam, regel in (self.cfg.get("makelaarbeleid") or {}).items():
+            if not regel.get("pagina") or not regel.get("zin"):
+                continue
+            laatst = self.opslag.meta_haal(f"beleid:{naam}")
+            if laatst and datetime.now() - datetime.fromisoformat(laatst) < timedelta(days=7):
+                continue
+            try:
+                pagina = BeautifulSoup(self.web.html(regel["pagina"]), "html.parser").get_text(" ", strip=True)
+            except Exception as e:
+                log.warning("Voorwaarden van %s niet te lezen: %s", naam, e)
+                self.opslag.meta_bewaar(f"beleid:{naam}", (datetime.now() - timedelta(days=6)).isoformat())  # morgen opnieuw
+                continue
+            self.opslag.meta_bewaar(f"beleid:{naam}", datetime.now().isoformat())
+            if regel["zin"].lower() not in re.sub(r"\s+", " ", pagina).lower() and self.melder:
+                self.melder.tekst(f"ℹ️ {naam} heeft zijn voorwaarden aangepast: '{regel['zin']}' staat niet meer op {regel['pagina']}. "
+                                  "Geef het door, dan kijk ik of de regel in de zoeker moet veranderen.")
 
     def _meld_gratis_route(self, w: Woning, reden: str):
         """Eerder gemeld via een betaalde site, en nu dezelfde woning op een site waar reageren gratis is.

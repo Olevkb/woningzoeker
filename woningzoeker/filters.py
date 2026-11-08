@@ -50,6 +50,7 @@ class Filter:
         self.garantsteller = _patronen(tk.get("garantsteller"))
         self.oplichting = _patronen(tk.get("oplichting"))
         self.labels = _labels(tk.get("pluspunten")) + _labels(tk.get("letop")) + _labels(tk.get("rode_vlaggen"))
+        self.beleid = cfg.get("makelaarbeleid") or {}
 
     # --- budget ---
 
@@ -85,9 +86,16 @@ class Filter:
             return f"is een {w.soort}"
         if w.status:
             return w.status
+        if regel := (self.beleid.get(w.bron) or {}).get("uitsluiten"):
+            return f"voorwaarden: {w.bron}: {regel}"
+        if w.afgewezen:
+            return f"voorwaarden: {w.afgewezen}"
         if w.prijs is None:
             return None if voorlopig else "geen prijs"
-        if self.nodig_bewoners(w) is None:
+        onbekend = w.slaapkamers is None and w.kamers is None
+        if voorlopig and onbekend and w.prijs <= self.grens(self.max_bewoners, w.prijs_soort):
+            pass  # misschien 3 of 4 slaapkamers: eerst de advertentie lezen (ViaDaan, Veerstraat €3000, 8 nov)
+        elif self.nodig_bewoners(w) is None:
             n = self.bewoners(w)
             return f"te duur (€{w.prijs} {w.prijs_soort or 'kaal'}, max €{self.grens(n, w.prijs_soort)} bij {n} slaapkamers)"
         if w.slaapkamers is not None:
@@ -138,7 +146,9 @@ class Filter:
             if m := p.search(tekst):
                 return f"tekst: '{m.group(0)}'"
 
-        labels = list(w.labels)
+        labels = list(w.labels) + [o for o in w.opmerkingen if o not in w.labels]
+        if label := (self.beleid.get(w.bron) or {}).get("label"):
+            labels.append(label)
         if _GEMEUBILEERD.search(tekst):
             if _OOK_ONGEMEUBILEERD.search(tekst):
                 labels.append("🛋 gemeubileerd, mogelijk ook zonder meubels: vraag het na")
