@@ -695,5 +695,30 @@ class Herlezen(unittest.TestCase):
         self.assertIn("vb&t Verhuurmakelaars heeft zijn voorwaarden aangepast", z.melder.teksten[0])
 
 
+
+class Rapport(unittest.TestCase):
+    def test_links_uit_mails_komen_niet_in_het_logboek(self):
+        import io
+        import tempfile
+        from contextlib import redirect_stdout
+        from pathlib import Path
+
+        from woningzoeker.__main__ import rapport
+        from woningzoeker.model import Woning
+        from woningzoeker.opslag import Opslag
+
+        opslag = Opslag(Path(tempfile.mkdtemp()) / "t.db")
+        opslag.markeer(Woning(bron="Pararius", id="1", url="https://u.pararius.nl/inloggen?token=geheim", straat="Kerkstraat", prijs=2500), True)
+        opslag.markeer(Woning(bron="Hausing", id="2", url="https://hausing.com/for-rent/x", straat="Lekstraat", prijs=2600), True)
+        opslag.markeer(Woning(bron="Rentola", id="3", url="https://rentola.nl/x", straat="Singel", prijs=2400), False, "tekst: 'no students'")
+        uit = io.StringIO()
+        with redirect_stdout(uit):
+            rapport(opslag)
+        tekst = uit.getvalue()
+        self.assertNotIn("geheim", tekst)
+        self.assertIn("https://hausing.com/for-rent/x", tekst)
+        self.assertIn("REDEN\t1\ttekst", tekst)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -15,6 +15,7 @@ on:
           - scan            # normaal: scannen en melden
           - droog           # scannen, matches alleen in het logboek tonen
           - test-makelaars  # controleren of elke makelaar nog werkt
+          - rapport         # overzicht uit het geheugen: wat is er gemeld en waarom viel de rest af
 
 concurrency:
   group: woningzoeker

@@ -6,6 +6,7 @@
     python -m woningzoeker --test           stuurt een testbericht naar Telegram
     python -m woningzoeker --test-makelaars controleert of elke makelaar in makelaars.yaml nog werkt
     python -m woningzoeker --test-gmail     toont wat er uit de e-mailalerts gelezen wordt
+    python -m woningzoeker --rapport        overzicht uit het geheugen: wat is er gemeld en waarom viel de rest af
 """
 
 import argparse
@@ -331,6 +332,27 @@ class Zoeker:
         return filt.basis(w)
 
 
+def rapport(opslag: Opslag | None = None):
+    """Overzicht uit het geheugen, voor de evaluatie. Links uit e-mailalerts loggen in op het account: die niet tonen."""
+    from collections import Counter
+
+    opslag = opslag or Opslag(MAP / "data" / "woningzoeker.db")
+    gemeld = opslag.db.execute(
+        "SELECT tijd, bron, COALESCE(titel, ''), prijs, url FROM gezien WHERE gemeld = 1 ORDER BY tijd"
+    ).fetchall()
+    print(f"GEMELD: {len(gemeld)}")
+    for tijd, bron, titel, prijs, url in gemeld:
+        link = "(link uit de mail, niet getoond)" if bron in ALERTBRONNEN else url
+        print(f"MELDING\t{tijd[:16]}\t{bron}\t{titel}\t{prijs}\t{link}")
+    redenen = Counter()
+    for (reden,) in opslag.db.execute("SELECT COALESCE(reden, '') FROM gezien WHERE gemeld = 0"):
+        soort = re.split(r"[:(]", reden or "geen reden", maxsplit=1)[0].strip()
+        redenen["wijk/buurt" if soort.startswith(("wijk ", "buurt ")) else soort] += 1
+    print("AFGEWEZEN:", sum(redenen.values()))
+    for soort, n in redenen.most_common(25):
+        print(f"REDEN\t{n}\t{soort}")
+
+
 def test_makelaars():
     from .bronnen.makelaar import Makelaar
 
@@ -376,6 +398,7 @@ def main():
     p.add_argument("--test", action="store_true", help="stuur een testbericht naar Telegram")
     p.add_argument("--test-makelaars", action="store_true", help="controleer makelaars.yaml")
     p.add_argument("--test-gmail", action="store_true", help="toon wat er uit de e-mailalerts gelezen wordt")
+    p.add_argument("--rapport", action="store_true", help="overzicht van wat er gemeld en afgewezen is")
     args = p.parse_args()
 
     if hasattr(sys.stdout, "reconfigure"):
@@ -393,6 +416,8 @@ def main():
     laad_env()
     if args.test_makelaars:
         return test_makelaars()
+    if args.rapport:
+        return rapport()
     if args.test_gmail:
         return test_gmail()
 
