@@ -720,5 +720,86 @@ class Rapport(unittest.TestCase):
         self.assertIn("REDEN\t1\ttekst", tekst)
 
 
+
+class Mailwoningen(unittest.TestCase):
+    def test_een_woning_in_de_mail_geeft_een_melding(self):
+        # Pararius-mail met 1 woning (nov 2026): foto, titel en 'Bekijk alle woningen' werden elk een eigen 'woning'
+        from woningzoeker.bronnen.gmail import ontdubbel
+        from woningzoeker.model import Woning
+
+        def w(straat):
+            return Woning(bron="Pararius", id=straat, url="x", straat=straat, prijs=2750, m2=60, postcode="1091VH")
+
+        uit = ontdubbel([w(""), w("Vrolikstraat"), w("Bekijk alle woningen")])
+        self.assertEqual([x.straat for x in uit], ["Vrolikstraat"])
+        twee = ontdubbel([w("Vrolikstraat"), Woning(bron="Pararius", id="b", url="x", straat="Kerkstraat", prijs=3000, m2=85)])
+        self.assertEqual(len(twee), 2)
+
+    def test_mailwoning_wordt_bij_rentola_gecontroleerd(self):
+        import tempfile
+        from pathlib import Path
+
+        import yaml
+
+        from woningzoeker.__main__ import Zoeker, onzeker_reden
+        from woningzoeker.filters import Filter
+        from woningzoeker.model import Woning
+        from woningzoeker.opslag import Opslag
+
+        cfg = yaml.safe_load((Path(__file__).resolve().parent.parent / "config.yaml").read_text(encoding="utf-8"))
+        teksten = {"https://rentola.nl/aalsmeerweg": "AANDACHT NIET BESCHIKBAAR VOOR STUDENTEN EN NIET BESCHIKBAAR VOOR DELEN",
+                   "https://rentola.nl/maasstraat": "Mooi appartement met twee slaapkamers. Studenten met garantsteller welkom. " * 8}
+
+        class Rentola:
+            def zoek_prijs(self, web, prijs):
+                return [Woning(bron="Rentola", id="1", url="https://rentola.nl/aalsmeerweg", straat="Aalsmeerweg", huisnummer="56-1", prijs=2200, m2=60),
+                        Woning(bron="Rentola", id="2", url="https://rentola.nl/maasstraat", straat="Maasstraat", huisnummer="10", prijs=2500, m2=70)]
+
+            def details(self, web, w):
+                w.omschrijving = teksten[w.url]
+
+        class Locatie:
+            def bepaal(self, w):
+                return ["Hoofddorppleinbuurt"], "Aalsmeerwegbuurt-Oost"
+
+        class Bron:
+            def details(self, web, w):
+                pass
+
+        z = Zoeker.__new__(Zoeker)
+        z.cfg, z.opslag, z.locatie, z.web, z.melder = cfg, Opslag(Path(tempfile.mkdtemp()) / "t.db"), Locatie(), None, None
+        z._bronnen = {"Rentola": Rentola()}
+
+        def mail(straat, prijs, m2):
+            return Woning(bron="Pararius", id=straat, url="x", straat=straat, prijs=prijs, m2=m2, slaapkamers=2, plaats="Amsterdam")
+
+        fout = mail("Aalsmeerweg", 2200, 61)
+        self.assertTrue(z._beoordeel(fout, Bron(), Filter(cfg), False).startswith("tekst:"))
+        goed = mail("Maasstraat", 2500, 70)
+        self.assertIsNone(z._beoordeel(goed, Bron(), Filter(cfg), False))
+        self.assertIn("✅ voorwaarden gecontroleerd via Rentola", goed.labels)
+        self.assertEqual(onzeker_reden(goed), "")  # dus een gewone melding, geen ZELF CHECKEN
+        onbekend = mail("Mauvestraat", 2350, 80)
+        self.assertIsNone(z._beoordeel(onbekend, Bron(), Filter(cfg), False))
+        self.assertIn("samenvatting", onzeker_reden(onbekend))
+
+
+class DubbelOpDezelfdeSite(unittest.TestCase):
+    def test_zelfde_adres_op_dezelfde_site_met_een_andere_code(self):
+        # Rentola zette Korte Wagenstraat 13 twee keer online (nov 2026)
+        import tempfile
+        from pathlib import Path
+
+        from woningzoeker.model import Woning
+        from woningzoeker.opslag import Opslag
+
+        opslag = Opslag(Path(tempfile.mkdtemp()) / "t.db")
+        eerste = Woning(bron="Rentola", id="p5f2266", url="https://rentola.nl/a", straat="Korte Wagenstraat", huisnummer="13", prijs=2395)
+        opslag.markeer(eerste, True)
+        tweede = Woning(bron="Rentola", id="pfe6855", url="https://rentola.nl/b", straat="Korte Wagenstraat", huisnummer="13", prijs=2395)
+        self.assertEqual(opslag.elders(tweede, 14)[:2], ("Rentola", True))
+        self.assertIsNone(opslag.elders(eerste, 14))  # zichzelf telt niet
+
+
 if __name__ == "__main__":
     unittest.main()

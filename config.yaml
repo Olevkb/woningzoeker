@@ -71,6 +71,12 @@ huurtoeslag:
 tekst:
   # Advertentie wordt OVERGESLAGEN als een van deze patronen erin staat.
   uitsluiten:
+    # corporatiewoning met wachtlijst (Rentola, nov 2026: 'Voorrang grote gezinnen'); jaren inschrijfduur nodig
+    - voorrang (voor )?(grote |kleine )?gezinnen
+    - \binschrijfduur\b
+    - \bwoningnet\b
+    # alleen werkenden, in andere woorden (Rentola/JLG, nov 2026: 'sharing possible for 2 working professionals')
+    - (possible|mogelijk|allowed|toegestaan|suitable|geschikt) (for|voor) (2 |two |twee )?(young )?working professionals
     # koopwoning: sommige makelaars zetten koop en huur door elkaar, en '€ 439.000' mag nooit als huur doorgaan
     - kosten koper
     - \bk\.k\.

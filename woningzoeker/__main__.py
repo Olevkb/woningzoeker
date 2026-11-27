@@ -23,7 +23,7 @@ import yaml
 
 from .bronnen import Bron, maak_bronnen
 from .filters import Filter
-from .locatie import Locatie
+from .locatie import Locatie, zelfde_straat
 from .model import Woning, _plat
 from .opslag import Opslag
 from .telegram import BETAALD_REAGEREN, Telegram, euro, opmaak, opmaak_kort
@@ -299,8 +299,12 @@ class Zoeker:
         elders = self.opslag.elders(w, s.get("dubbel_dagen", 14))
         if reden := oordeel_elders(w, elders):
             return reden
-        if w.bron in ALERTBRONNEN and elders and (reden := self._lees_elders(w, elders, filt)):
-            return reden
+        if w.bron in ALERTBRONNEN:
+            if elders and (reden := self._lees_elders(w, elders, filt)):
+                return reden
+            # nog niet elders gelezen: meteen bij Rentola opzoeken, die neemt het meeste van Pararius over (met tekst)
+            if not any(x.startswith("✅") for x in w.labels) and (reden := self._zoek_op_rentola(w, filt)):
+                return reden
         if reden := filt.tekst(w):
             return reden
         if eerste and w.geplaatst and w.geplaatst < datetime.now() - timedelta(hours=s["eerste_scan_max_uren"]):
@@ -308,6 +312,25 @@ class Zoeker:
         if w.bron in BETAALD_REAGEREN:
             w.gratis_bij = self.opslag.gratis_bij(w, s.get("dubbel_dagen", 14), tuple(BETAALD_REAGEREN))
         w.onzeker = onzeker_reden(w)  # wordt dan als kort 'zelf checken'-bericht gemeld
+        return None
+
+    def _zoek_op_rentola(self, w: Woning, filt: Filter) -> str | None:
+        """Woning uit een mail: dezelfde woning (straat, prijs, m²) bij Rentola zoeken en daar de tekst lezen."""
+        rentola = self._bronnen.get("Rentola")
+        if rentola is None or not w.prijs or not w.straat:
+            return None
+        try:
+            kandidaten = rentola.zoek_prijs(self.web, w.prijs)
+        except Exception as e:
+            log.debug("Rentola-zoektocht voor %s mislukt: %s", w.straat, e)
+            return None
+        nummer = re.match(r"\d+", w.huisnummer or "")
+        for k in kandidaten:
+            if k.prijs != w.prijs or not zelfde_straat(w.straat, k.straat) or (w.m2 and k.m2 and abs(w.m2 - k.m2) > 3):
+                continue
+            if nummer and (knr := re.match(r"\d+", k.huisnummer or "")) and knr.group(0) != nummer.group(0):
+                continue
+            return self._lees_elders(w, ("Rentola", False, "", k.url), filt)
         return None
 
     def _lees_elders(self, w: Woning, elders: tuple, filt: Filter) -> str | None:

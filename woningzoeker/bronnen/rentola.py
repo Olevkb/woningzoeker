@@ -17,8 +17,24 @@ class Rentola(Bron):
     URL = "https://rentola.nl/huren?location=amsterdam&order=desc"
 
     def zoek(self, web: Web) -> list[Woning]:
+        return self._lijst(web, self.URL)
+
+    def zoek_prijs(self, web: Web, prijs: int, paginas: int = 3) -> list[Woning]:
+        """Nieuwste Rentola-woningen in Amsterdam rond deze prijs (op straat zoeken kan daar niet).
+
+        Een band van ±25: op één exacte prijs gaf Rentola wisselende, onvolledige lijsten (nov 2026).
+        """
         uit = []
-        for lijst in zoek_type(jsonld(web.html(self.URL)), "ItemList"):
+        for pagina in range(1, paginas + 1):
+            deze = self._lijst(web, f"https://rentola.nl/huren?location=amsterdam&rent={prijs - 25}-{prijs + 25}&order=desc&page={pagina}")
+            uit += deze
+            if len(deze) < 21:  # 21 per pagina: minder = laatste pagina
+                break
+        return uit
+
+    def _lijst(self, web: Web, url: str) -> list[Woning]:
+        uit = []
+        for lijst in zoek_type(jsonld(web.html(url)), "ItemList"):
             for el in lijst.get("itemListElement", []):
                 item = el.get("item") or {}
                 url = item.get("url") or el.get("url")

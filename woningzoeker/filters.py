@@ -19,6 +19,40 @@ _OOK_ONGEMEUBILEERD = re.compile(r"ongemeubileerd|unfurnished|gestoffeerd|uphols
 _DUUR = re.compile(r"(?:huurperiode|rental period|tijdelijk|temporary|contract|lease)[^.]{0,40}?\b(\d{1,2})\s*(maanden|months|jaar|years)\b", re.I)
 
 
+# 'Geen studenten' in welke woorden ook. Echte zinnen die de vaste lijst miste (nov 2026):
+# "Woningdelers en studenten behoren NIET tot onze doelgroep", "Woning wordt niet verhuurd aan studenten",
+# "NIET BESCHIKBAAR VOOR STUDENTEN EN NIET BESCHIKBAAR VOOR DELEN", "(not with guarantors though)".
+_WIE = (r"(?:students?|studenten|woningdel\w*|delers|sharers?|sharing|house ?shar\w*|garantst\w*|guarantors?|"
+        r"ouderverklaring|friends-?contract\w*|(?:voor|om te|to) delen)")
+_NEG = r"(?:niet|geen|not|no|nooit|never)"
+# een woord zonder leesteken: 'Pets:' begint een nieuw kenmerk (Hausing: 'Students: allowed with guarantors Pets: not allowed')
+_WOORD = r"(?:[^\s:.!?;,()]+\s+)"
+_NIET_WELKOM = [
+    # ontkenning eerst: 'niet beschikbaar voor studenten', 'geen woningdelers', 'not with guarantors'
+    re.compile(rf"\b{_NEG}\s+{_WOORD}{{0,4}}{_WIE}\b", re.I),
+    # ontkenning erna: 'studenten behoren niet tot onze doelgroep', 'Students: not allowed', 'delen niet mogelijk'
+    re.compile(rf"\b(?:{_WIE}|delen):?\s+{_WOORD}{{0,3}}{_NEG}\s+{_WOORD}{{0,2}}(?:toegestaan|welkom|allowed|welcome|"
+               r"accepted|geaccepteerd|mogelijk|possible|permitted|tot (?:onze|de) doelgroep|verstrekt|in aanmerking|eligible|"
+               r"considered|gewenst)\b", re.I),
+]
+# wat wél mag: 'geen probleem voor studenten', 'garantsteller niet nodig', 'not only for students'
+_GEEN_BEZWAAR = re.compile(r"geen (?:probleem|bezwaar)|no (?:problem|objection)|not a problem|niet (?:alleen|uitgesloten)|"
+                           r"not (?:only|just|excluded)|\b(?:nodig|needed|vereist|required|necessary|noodzakelijk|verplicht)\b|"
+                           r"discrimin", re.I)
+_ZINSGRENS = ".!?;•|()"
+
+
+def niet_welkom(tekst: str) -> str:
+    """Het stukje tekst dat zegt dat studenten, delers of garantstellers niet welkom zijn, of ''."""
+    for p in _NIET_WELKOM:
+        for m in p.finditer(tekst):
+            begin = max(tekst.rfind(c, 0, m.start()) for c in _ZINSGRENS) + 1
+            eind = min([i for i in (tekst.find(c, m.end()) for c in _ZINSGRENS) if i >= 0] or [len(tekst)])
+            if not _GEEN_BEZWAAR.search(tekst[begin:eind]):
+                return m.group(0).strip()
+    return ""
+
+
 def _patronen(lijst):
     return [re.compile(p, re.I) for p in (lijst or [])]
 
@@ -145,6 +179,8 @@ class Filter:
         for p in self.uitsluiten:
             if m := p.search(tekst):
                 return f"tekst: '{m.group(0)}'"
+        if zin := niet_welkom(tekst):
+            return f"tekst: '{zin}'"
 
         labels = list(w.labels) + [o for o in w.opmerkingen if o not in w.labels]
         if label := (self.beleid.get(w.bron) or {}).get("label"):

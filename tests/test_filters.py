@@ -166,6 +166,41 @@ class Tekst(unittest.TestCase):
         for verwacht in ("⏳ tijdelijk contract (24 maanden)", "🎓 jongeren-/campuscontract"):
             self.assertTrue(any(l.startswith(verwacht) for l in labels), (verwacht, labels))
 
+    def test_niet_welkom_in_andere_woorden(self):
+        # echte zinnen uit meldingen van 8-27 november die de vaste lijst miste
+        for t in [
+            "Bijzonderheden Woningdelers en studenten behoren NIET tot onze doelgroep: Ruim 4 kamer appartement",
+            "Toewijzing - Woning wordt niet verhuurd aan studenten; - Friends-contracten worden niet verstrekt",
+            "Beschrijving AANDACHT NIET BESCHIKBAAR VOOR STUDENTEN EN NIET BESCHIKBAAR VOOR DELEN: OM EEN BEZICHTIGING",
+            "**SHARING POSSIBLE FOR 2 WORKING PROFESSIONALS (not with guarantors though)** Stunning renovated apartment",
+            "Garantstelling door derden is niet toegestaan.",
+            "Students: not allowed. Pets: allowed.",
+            "Woningdelen niet mogelijk.",
+            "No home sharing.",
+            # corporatiewoning met wachtlijst via Rentola
+            "Voorrang grote gezinnen",
+        ]:
+            self.assertIsNotNone(self.check(t)[0], t)
+
+    def test_niet_welkom_niet_te_streng(self):
+        # wél welkom, of de ontkenning gaat over iets anders: deze mogen niet afgewezen worden
+        hausing = ("Features Home sharing allowed Students allowed Pet friendly LIVING AREA 2 persons Students: allowed with "
+                   "guarantors Pets: not allowed Floor Plans No items found While we strive to ensure that all property details "
+                   "are up-to-date and accurate, we do not guarantee the validity of any descriptions")
+        for t in [
+            hausing,
+            "Home sharing is permitted for up to two people, and students are welcome with financially reliable guarantors.",
+            "Studenten welkom, geen huisdieren.",
+            "Geen probleem voor studenten.",
+            "Een garantsteller is niet nodig.",
+            "Not only for students, also for young professionals.",
+            "We do not discriminate against students or sharers.",
+            "Niet ver van andere delen van de stad.",
+            "Garantsteller mogelijk. Geen rokers.",
+            "ALLEEN STELLEN OF 2 DELERS. Garantsteller mogelijk.",
+        ]:
+            self.assertIsNone(self.check(t)[0], t)
+
     def test_onbekend_aantal_kamers_eerst_de_advertentie_lezen(self):
         f = Filter(CFG)
         lijst = woning(prijs=3000, slaapkamers=None, kamers=None)

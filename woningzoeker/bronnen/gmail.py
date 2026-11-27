@@ -118,7 +118,24 @@ class Gmail(Bron):
             # vaste sleutel per woning, ook als dezelfde woning in een latere mail met een andere link staat
             w.id = f"{re.sub(r'[^a-z0-9]', '', w.straat.lower())}-{w.huisnummer}-{w.postcode}-{w.prijs}"
             uit.append(w)
-        return uit
+        return ontdubbel(uit)
+
+
+_GEEN_ADRES = re.compile(r"bekijk|alle woningen|view all|meer woningen|more (homes|properties)", re.I)
+
+
+def ontdubbel(woningen: list[Woning]) -> list[Woning]:
+    """Eén woning per blok in de mail. Bij één woning in een Pararius-mail leverden foto, titel en
+    'Bekijk alle woningen' elk een eigen 'woning' op (nov 2026); houd de versie met een echt adres."""
+    beste: dict[tuple, Woning] = {}
+    for w in woningen:
+        if _GEEN_ADRES.search(w.straat or ""):
+            w.straat, w.huisnummer = "", ""
+        sleutel = (w.prijs, w.m2, w.postcode)
+        eerder = beste.get(sleutel)
+        if eerder is None or (not eerder.straat and w.straat):
+            beste[sleutel] = w
+    return list(beste.values())
 
 
 def _map_alle_mail(imap) -> str:

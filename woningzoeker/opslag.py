@@ -63,9 +63,10 @@ class Opslag:
         """Zoekvoorwaarde voor dezelfde woning op een andere site; zie Woning.zelfde_woning."""
         grens = (datetime.now() - timedelta(days=dagen)).isoformat()
         return (
-            "(dubbel = ? OR (adres != '' AND adres = ?)) AND bron != ? AND tijd > ? "
+            "(dubbel = ? OR (adres != '' AND adres = ?)) AND sleutel != ? AND tijd > ? "
             "AND (COALESCE(postcode, '') = '' OR ? = '' OR postcode = ?)",
-            [w.dubbel_sleutel if w.straat else None, w.adres_sleutel, w.bron, grens, w.postcode, w.postcode],
+            # ook dezelfde site: Rentola zette Korte Wagenstraat 13 twee keer online, met een andere code (nov 2026)
+            [w.dubbel_sleutel if w.straat else None, w.adres_sleutel, w.sleutel, grens, w.postcode, w.postcode],
         )
 
     def elders(self, w: Woning, dagen: int) -> tuple[str, bool, str, str] | None:
