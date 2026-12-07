@@ -189,6 +189,24 @@ class Tekst(unittest.TestCase):
         self.assertIsNotNone(self.check("No students.")[0])
         self.assertIsNotNone(self.check("Sharing Possibility No Available from 01-01")[0])  # Expat Housing, dec 2026
 
+    def test_tijdelijk_contract_per_profiel(self):
+        import copy
+
+        cfg = copy.deepcopy(CFG)
+        cfg["zoeken"]["tijdelijk"] = "uitsluiten"
+        f = Filter(cfg)
+        for t in ("Huurovereenkomst voor bepaalde tijd (2 jaar).", "Tijdelijk huurcontract", "Fixed-term contract of 24 months",
+                  "Temporary rental agreement", "Verhuur met diplomatenclausule"):
+            self.assertIsNotNone(f.tekst(woning(omschrijving=t)), t)
+        self.assertIsNotNone(f.tekst(woning(omschrijving="Mooi huis", einddatum=datetime(2027, 9, 1))))
+        for t in ("Overeenkomst Onbepaalde tijd", "Geen tijdelijk contract: onbepaalde tijd!", "No temporary contract",
+                  "Tijdelijk niet beschikbaar voor bezichtiging", "Contract for an indefinite period"):
+            self.assertIsNone(f.tekst(woning(omschrijving=t)), t)
+        # zonder 'tijdelijk: uitsluiten' blijft het een label
+        reden, labels = self.check("Huurovereenkomst voor bepaalde tijd")
+        self.assertIsNone(reden)
+        self.assertTrue(any(l.startswith("⏳") for l in labels), labels)
+
     def test_niet_welkom_in_andere_woorden(self):
         # echte zinnen uit meldingen van 8-27 november die de vaste lijst miste
         for t in [
@@ -357,6 +375,39 @@ class Wijken(unittest.TestCase):
         ]:
             reden, wijken = self.wijk(**kw)
             self.assertIsNotNone(reden, (kw, wijken))
+
+
+class BuurtenPerProfiel(unittest.TestCase):
+    """Een profiel met hele wijken plus losse buurten uit andere wijken (zonder internet)."""
+
+    def setUp(self):
+        import copy
+
+        cfg = copy.deepcopy(CFG)
+        cfg["zoeken"]["wijken"] = ["Oude Pijp"]
+        cfg["zoeken"]["buurten_uitsluiten"] = []
+        cfg["zoeken"]["buurten"] = {"Slotervaart-Noord": ["Jacob Geelbuurt", "Oostoever Sloterplas"]}
+        self.f = Filter(cfg)
+
+    def oordeel(self, wijken, buurt, paren=()):
+        w = woning(buurten=list(paren))
+        return self.f.wijk(w, wijken, buurt, definitief=True), w
+
+    def test_hele_wijk_en_losse_buurten(self):
+        self.assertIsNone(self.oordeel(["Oude Pijp"], "Hemonybuurt")[0])
+        reden, w = self.oordeel(["Slotervaart-Noord"], "Jacob Geelbuurt", [("Slotervaart-Noord", "Jacob Geelbuurt")])
+        self.assertIsNone(reden)
+        self.assertEqual((w.wijk, w.buurt), ("Slotervaart-Noord", "Jacob Geelbuurt"))
+        self.assertEqual(self.oordeel(["Slotervaart-Noord"], "Sloterhof", [("Slotervaart-Noord", "Sloterhof")])[0], "buurt Sloterhof")
+        self.assertEqual(self.oordeel(["Bos en Lommer"], "x")[0], "wijk Bos en Lommer")
+        # oude cache zonder buurt: niet weggooien, wel laten checken
+        reden, w = self.oordeel(["Slotervaart-Noord"], "")
+        self.assertIsNone(reden)
+        self.assertTrue(any("buurt onbekend" in l for l in w.labels), w.labels)
+        # straat zonder huisnummer die deels in het gebied ligt
+        reden, w = self.oordeel(["Slotervaart-Noord"], "", [("Slotervaart-Noord", "Sloterhof"), ("Slotervaart-Noord", "Jacob Geelbuurt")])
+        self.assertIsNone(reden)
+        self.assertTrue(any("deels door Sloterhof" in l for l in w.labels), w.labels)
 
 
 class Elders(unittest.TestCase):

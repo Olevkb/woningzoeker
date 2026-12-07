@@ -62,6 +62,24 @@ def niet_welkom(tekst: str, groepen=None) -> str:
     return ""
 
 
+# Alleen duidelijke zinnen: los 'tijdelijk' of 'temporary' blijft een label (⏳), want dat staat ook in
+# 'tijdelijk niet beschikbaar' of 'temporary parking permit'.
+_TIJDELIJK = re.compile(r"\btijdelijke? (?:huur(?:contract|overeenkomst)?|contract|overeenkomst|verhuur)\b|(?<!on)bepaalde tijd|"
+                        r"\bfixed[- ]term\b|\btemporary (?:rental |lease |tenancy )?(?:contract|lease|rental|tenancy|agreement)\b|"
+                        r"diplomatenclausule|diplomat(?:'s|ic)? clause", re.I)
+_NIET_TIJDELIJK = re.compile(r"\b(?:geen|no|not|niet|zonder|without|nooit|never)\b[^.]{0,12}$", re.I)
+
+
+def tijdelijk_contract(tekst: str, w: Woning) -> str:
+    """Waarom het een tijdelijk contract is (einddatum of het stukje tekst), of ''."""
+    if w.einddatum:
+        return f"tot {w.einddatum:%d-%m-%Y}"
+    for m in _TIJDELIJK.finditer(tekst):
+        if not _NIET_TIJDELIJK.search(tekst[max(0, m.start() - 25): m.start()]):
+            return f"'{m.group(0)}'"
+    return ""
+
+
 # Wat een profiel nodig heeft. Zonder profiel gelden alle groepen (zo werkte de zoeker voor één groep vrienden).
 STANDAARD_EISEN = {"studenten": True, "delers": True, "garantsteller": True, "huurtoeslag": True, "personen": 2}
 
@@ -93,6 +111,9 @@ class Filter:
         self.gemeubileerd = z.get("gemeubileerd", "label")
         self.wijken = {x.lower() for x in z.get("wijken") or []}
         self.buurten_uit = {x.lower() for x in z.get("buurten_uitsluiten") or []}
+        # wijken waar maar een deel van meedoet: {wijk: [buurten]} (profiel met een eigen gebied, dec 2026)
+        self.deels = {str(wk).lower(): {b.lower() for b in lijst or []} for wk, lijst in (z.get("buurten") or {}).items()}
+        self.tijdelijk = z.get("tijdelijk", "label")
         self.toeslag = (cfg.get("huurtoeslag") or {}).get("per_maand", 0)
         tk = cfg.get("tekst") or {}
         eisen = {**STANDAARD_EISEN, **(cfg.get("eisen") or {})}
@@ -181,15 +202,21 @@ class Filter:
         """Geldt een regel voor deze groepen voor dit profiel? Geen groepen genoemd = altijd."""
         return not groepen or any(g in self.groepen for g in groepen)
 
+    def _buurt_past(self, wijk: str, buurt: str) -> bool:
+        if wijk.lower() in self.wijken:
+            return buurt.lower() not in self.buurten_uit
+        return buurt.lower() in self.deels.get(wijk.lower(), ())
+
     def wijk(self, w: Woning, wijken: list[str], buurt: str, definitief: bool) -> str | None:
         if not wijken:
             return "wijk onbekend" if definitief else None
-        goed = [x for x in wijken if x.lower() in self.wijken]
+        goed = [x for x in wijken if x.lower() in self.wijken or x.lower() in self.deels]
         if not goed:
             return f"wijk {', '.join(wijken[:3])}"
-        # binnen de goede wijken: welke buurten zijn mogelijk, en welke daarvan zijn uitgesloten
-        paren = [p for p in w.buurten if p[0].lower() in self.wijken] or ([(goed[0], buurt)] if buurt else [])
-        toegestaan = [p for p in paren if p[1].lower() not in self.buurten_uit]
+        # binnen de goede wijken: welke buurten zijn mogelijk, en welke daarvan doen mee
+        paren = [p for p in w.buurten if p[0].lower() in self.wijken or p[0].lower() in self.deels] \
+            or ([(goed[0], buurt)] if buurt else [])
+        toegestaan = [p for p in paren if self._buurt_past(*p)]
         if paren and not toegestaan:
             return f"buurt {paren[0][1]}"
         w.wijk, w.buurt = toegestaan[0] if toegestaan else (goed[0], buurt)
@@ -198,6 +225,8 @@ class Filter:
         elif len(toegestaan) < len(paren):
             uit = ", ".join(sorted({p[1] for p in paren} - {p[1] for p in toegestaan}))
             w.labels.append(f"📍 straat loopt deels door {uit}, check het adres")
+        elif not paren and goed[0].lower() in self.deels:
+            w.labels.append("📍 buurt onbekend: ligt misschien buiten jullie gebied, check het adres")
         return None
 
     # --- tekst van de advertentie ---
@@ -211,6 +240,8 @@ class Filter:
                 return f"tekst: '{m.group(0)}'"
         if zin := niet_welkom(tekst, self.groepen):
             return f"tekst: '{zin}'"
+        if self.tijdelijk == "uitsluiten" and (zin := tijdelijk_contract(tekst, w)):
+            return f"tijdelijk contract ({zin})"
 
         labels = list(w.labels) + [o for o in w.opmerkingen if o not in w.labels]
         if label := (self.beleid.get(w.bron) or {}).get("label"):

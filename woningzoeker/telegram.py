@@ -26,7 +26,9 @@ class Telegram:
         nieuw = (antwoord.get("parameters") or {}).get("migrate_to_chat_id")
         if not antwoord.get("ok") and nieuw:
             # Telegram heeft de groep omgezet naar een supergroep, met een nieuw ID: daar naartoe sturen
-            log.warning("Telegram-groep heeft een nieuw ID (%s). Leg het vast met: python setup_telegram.py --groep", nieuw)
+            # het ID zelf niet in het (openbare) logboek; het nieuwe ID vastleggen kan alleen op de laptop
+            log.warning("Telegram-groep heeft een nieuw ID. Leg het vast met: python setup_telegram.py --groep "
+                        "(hoofdgroep) of --profiel NAAM (groep van een profiel)")
             self.chat_id = nieuw
             return self._stuur(methode, **data)
         if not antwoord.get("ok"):

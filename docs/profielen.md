@@ -21,7 +21,10 @@ Is `PROFIELEN` niet te lezen (bv. een tikfout), dan draait alleen het hoofdprofi
 Afgesproken werkwijze (7 december): profielen maken we samen met Claude, omdat wensen vaak niet precies op wijken
 vallen ("De Pijp, maar niet ten zuiden van de Ceintuurbaan").
 
-1. **Jij:** maak in Telegram een groep met de persoon (of de mensen) en voeg de bot toe.
+1. **Jij:** maak in Telegram een groep met de persoon (of de mensen) en voeg de bot toe. Naam van de groep:
+   `Woningzoeker · <voornaam>` (alleen de leden zien die). Alleen-lezen: groep → Bewerken → Rechten → "Berichten
+   sturen" uit, en maak de bot beheerder (alle beheerrechten mogen uit). Doe dit vóór het koppelen: Telegram geeft
+   een groep bij zulke instellingen soms een nieuw ID.
 2. **Jij:** stuur Claude de antwoorden op de vragenlijst hieronder, in je eigen woorden.
 3. **Claude:** koppelt de groep (`python setup_telegram.py --profiel broer`, in de map van de woningzoeker op je
    laptop), zet de wensen om in een profiel met de officiële wijk- en buurtnamen, kijkt met een droge run wat het
@@ -52,8 +55,12 @@ profielen:
       min_kamers: 2
       min_m2: 30
       gemeubileerd: label      # of: uitsluiten
+      tijdelijk: uitsluiten    # standaard: label (⏳); uitsluiten = 'bepaalde tijd', 'tijdelijk huurcontract', einddatum vallen af
       soorten_uitsluiten: [kamer, parkeerplaats, garage, berging, woonboot ligplaats]  # studio mag dan wel
-      wijken: [Oude Pijp, Nieuwe Pijp, Zuid Pijp]
+      wijken: [Oude Pijp, Nieuwe Pijp, Zuid Pijp]   # hele wijken
+      buurten:                 # plus losse buurten uit wijken die maar voor een deel meedoen
+        Slotervaart-Noord: [Jacob Geelbuurt, Oostoever Sloterplas]
+      buurten_uitsluiten: []   # anders gelden die van config.yaml (Westerdokseiland, ...)
     huurtoeslag:
       per_maand: 0
     eisen:
@@ -70,6 +77,11 @@ profielen:
 
 Zonder `eisen` gelden ze allemaal (zo zoekt het hoofdprofiel). De regels zelf staan in `config.yaml` onder
 `tekst.uitsluiten`, in groepen: `altijd` (koop, short stay, onzelfstandig, ...) geldt voor iedereen.
+
+**Gebied.** Een gebied dat iemand met straten beschrijft ("van de Johan Huizingalaan tot de Nassaukade") zet Claude om
+in buurten: de officiële buurtgrenzen (CBS, via PDOK) naast de lijn uit de beschrijving, met een kaart om na te kijken.
+Een buurt doet mee als hij grotendeels binnen de lijn ligt; twijfelgevallen staan apart op de kaart. Een advertentie
+waarvan alleen de wijk bekend is (geen buurt) in een wijk die maar deels meedoet, komt door met "📍 buurt onbekend".
 
 **Budget en personen.** Het budget is per aantal bewoners. Het kleinste aantal in het budget is het minimum: met
 `budget: {1: 1600}` zoekt het profiel voor één persoon; met `{2: 2600, 3: 3250}` voor 2 of 3 personen (één per
