@@ -45,7 +45,8 @@ class Makelaar(Bron):
         for a in soup.find_all("a", href=True):
             url = urljoin(self.url, a["href"]).split("#")[0]
             p = urlparse(url)
-            if (self.query and not self.query.search(p.query)) or p.netloc != urlparse(self.url).netloc:
+            # 'www.' telt niet mee: Expat Housing verhuisde in dec 2026 naar het adres zonder www
+            if (self.query and not self.query.search(p.query)) or p.netloc.removeprefix("www.") != urlparse(self.url).netloc.removeprefix("www."):
                 continue
             if self.link.search(p.path):
                 links.setdefault(url, a)

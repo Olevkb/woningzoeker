@@ -719,6 +719,24 @@ class Rapport(unittest.TestCase):
         self.assertIn("https://hausing.com/for-rent/x", tekst)
         self.assertIn("REDEN\t1\ttekst", tekst)
 
+    def test_dekking(self):
+        import tempfile
+        from pathlib import Path
+
+        from woningzoeker.model import Woning
+        from woningzoeker.opslag import Opslag
+
+        opslag = Opslag(Path(tempfile.mkdtemp()) / "t.db")
+
+        def w(bron, straat, prijs):
+            return Woning(bron=bron, id=f"{bron}{straat}", url="x", straat=straat, prijs=prijs)
+
+        for x in (w("Pararius", "Kerkstraat", 2500), w("Pararius", "Lekstraat", 2650), w("Funda", "Singel", 3000), w("Pararius", "", 1900)):
+            opslag.markeer(x, False, "")
+        opslag.markeer(w("Hausing", "Kerkstraat", 2500), True)   # direct bij de makelaar
+        opslag.markeer(w("Rentola", "Lekstraat", 2650), False, "")  # alleen via een verzamelsite
+        self.assertEqual(opslag.dekking(7, ("Pararius", "Funda"), ("Rentola", "Kamernet")), (3, 1, 1))
+
 
 
 class Mailwoningen(unittest.TestCase):

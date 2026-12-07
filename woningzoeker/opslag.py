@@ -115,6 +115,23 @@ class Opslag:
                 uit.append((sleutel, bron, url, prijs, titel, nieuw))
         return uit
 
+    def dekking(self, dagen: int, alerts, betaald) -> tuple[int, int, int]:
+        """Van de woningen uit e-mailalerts (met straatnaam): (aantal, ook direct bij een makelaar gezien, alleen via
+        een verzamelsite zoals Rentola). Hoe hoger het tweede getal, hoe completer de zoeker zelf is."""
+        grens = (datetime.now() - timedelta(days=dagen)).isoformat()
+        a, b = ",".join("?" * len(alerts)), ",".join("?" * len(betaald))
+        zelfde = ("x.sleutel != g.sleutel AND (x.dubbel = g.dubbel OR (g.adres != '' AND x.adres = g.adres)) "
+                  "AND (COALESCE(x.postcode, '') = '' OR COALESCE(g.postcode, '') = '' OR x.postcode = g.postcode)")
+        rij = self.db.execute(
+            f"SELECT COUNT(*), "
+            f"SUM(EXISTS (SELECT 1 FROM gezien x WHERE {zelfde} AND x.bron NOT IN ({a}) AND x.bron NOT IN ({b}))), "
+            f"SUM(NOT EXISTS (SELECT 1 FROM gezien x WHERE {zelfde} AND x.bron NOT IN ({a}) AND x.bron NOT IN ({b})) "
+            f"    AND EXISTS (SELECT 1 FROM gezien x WHERE {zelfde} AND x.bron IN ({b}))) "
+            f"FROM gezien g WHERE g.bron IN ({a}) AND g.tijd > ? AND g.dubbel NOT LIKE '|%'",
+            [*alerts, *betaald, *alerts, *betaald, *betaald, *alerts, grens],
+        ).fetchone()
+        return rij[0] or 0, rij[1] or 0, rij[2] or 0
+
     def herlezen(self, sleutel: str, stand: int):
         self.db.execute("UPDATE gezien SET herlezen = ? WHERE sleutel = ?", (stand, sleutel))
         self.db.commit()

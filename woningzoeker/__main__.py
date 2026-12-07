@@ -374,6 +374,11 @@ def rapport(opslag: Opslag | None = None):
     print("AFGEWEZEN:", sum(redenen.values()))
     for soort, n in redenen.most_common(25):
         print(f"REDEN\t{n}\t{soort}")
+    for dagen in (7, 30):
+        totaal, direct, verzamel = opslag.dekking(dagen, ALERTBRONNEN, tuple(BETAALD_REAGEREN))
+        if totaal:
+            print(f"DEKKING\t{dagen} dagen\t{totaal} mailwoningen\tdirect bij een makelaar gezien: {direct} ({direct / totaal:.0%})"
+                  f"\talleen via Rentola/Kamernet/Kamer.nl: {verzamel} ({verzamel / totaal:.0%})")
 
 
 def test_makelaars():
