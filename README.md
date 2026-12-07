@@ -50,6 +50,11 @@ python setup_telegram.py --groep
 
 Dat legt de groep vast in `.env` en geeft hem door aan GitHub. De volgende scan stuurt de meldingen naar de groep.
 
+## Meerdere zoekers (profielen)
+
+Eén zoeker kan voor meerdere mensen zoeken, elk met hun eigen eisen en hun eigen Telegram-groep (dezelfde bot).
+De profielen staan niet in deze openbare repository maar in een GitHub-secret. Zie [docs/profielen.md](docs/profielen.md).
+
 ## Elke 5 minuten scannen: de externe wekker
 
 GitHubs eigen planner startte bij deze repository geen scans. Daarom geeft cron-job.org (gratis) elke 5 minuten een seintje:

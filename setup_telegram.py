@@ -2,6 +2,11 @@
 
     python setup_telegram.py           bot aanmaken en aan je eigen chat koppelen
     python setup_telegram.py --groep   meldingen voortaan naar een groep sturen (bot moet al in de groep zitten)
+    python setup_telegram.py --profiel NAAM
+                                       een groep koppelen aan een (nieuw) profiel in profielen.yaml, en de profielen
+                                       doorgeven aan GitHub; jouw eigen groep blijft zoals hij is
+    python setup_telegram.py --profielen
+                                       profielen.yaml controleren en doorgeven aan GitHub (na het aanpassen van eisen)
 """
 
 import getpass
@@ -12,9 +17,13 @@ import time
 from pathlib import Path
 
 import requests
+import yaml
 
 MAP = Path(__file__).resolve().parent
 ENV = MAP / ".env"
+PROFIELEN = MAP / "profielen.yaml"
+KOP = ("# Zoekprofielen (uitleg: docs/profielen.md). Staat niet op GitHub; doorgeven met: python setup_telegram.py --profielen\n"
+       "# Het eerste profiel is het hoofdprofiel: jouw eigen groep (chat_id uit TELEGRAM_CHAT_ID).\n")
 GH = shutil.which("gh") or r"C:\Program Files\GitHub CLI\gh.exe"
 
 
@@ -34,8 +43,9 @@ def lees_env() -> dict:
     return dict(r.split("=", 1) for r in regels if "=" in r and not r.lstrip().startswith("#"))
 
 
-def groep():
+def groep(koppel=None):
     """Zoekt de groep waar de bot in zit en stuurt de meldingen voortaan daarheen (ook op GitHub)."""
+    koppel = koppel or koppel_groep
     token = lees_env().get("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
         sys.exit("Er staat nog geen bot in .env. Draai eerst: python setup_telegram.py")
@@ -48,7 +58,7 @@ def groep():
             for soort in ("message", "my_chat_member"):
                 chat = (update.get(soort) or {}).get("chat") or {}
                 if chat.get("type") in ("group", "supergroup"):
-                    return koppel_groep(token, chat)
+                    return koppel(token, chat)
     sys.exit("Geen groep gevonden. Zit de bot in de groep en heb je /start@" + naam + " gestuurd? Probeer het opnieuw.")
 
 
@@ -67,6 +77,59 @@ def koppel_groep(token: str, chat: dict):
     if subprocess.run([GH, "secret", "set", "TELEGRAM_CHAT_ID", "--body", str(chat_id)], cwd=MAP).returncode != 0:
         sys.exit("Doorgeven aan GitHub is niet gelukt. Probeer: gh secret set -f .env")
     print("Klaar! De volgende scan stuurt zijn meldingen naar de groep.")
+
+
+def lees_profielen() -> list[dict]:
+    if not PROFIELEN.exists():
+        return [{"naam": "hoofd"}]
+    data = yaml.safe_load(PROFIELEN.read_text(encoding="utf-8"))
+    return (data.get("profielen") if isinstance(data, dict) else data) or [{"naam": "hoofd"}]
+
+
+def profielen_naar_github():
+    """Controleert profielen.yaml zoals de zoeker hem leest, en zet hem in de GitHub-secret PROFIELEN."""
+    sys.path.insert(0, str(MAP))
+    from woningzoeker.profielen import laad_profielen
+
+    tekst = PROFIELEN.read_text(encoding="utf-8")
+    cfg = yaml.safe_load((MAP / "config.yaml").read_text(encoding="utf-8"))
+    try:
+        profielen = laad_profielen(cfg, tekst, lees_env().get("TELEGRAM_CHAT_ID", "").strip() or "-")
+    except Exception as e:
+        sys.exit(f"profielen.yaml klopt niet: {e}")
+    for p in profielen:
+        print(f"  {p.naam:12} {'(hoofdprofiel) ' if p.hoofd else ''}eisen: {p.cfg.get('eisen') or 'zoals config.yaml'}")
+    if subprocess.run([GH, "secret", "set", "PROFIELEN"], input=tekst, text=True, cwd=MAP).returncode != 0:
+        sys.exit("Doorgeven aan GitHub is niet gelukt. Is 'gh' ingelogd? Probeer: gh auth status")
+    print("Doorgegeven aan GitHub. De volgende scan gebruikt deze profielen.")
+
+
+def profiel(naam: str):
+    """Koppelt een groep aan profiel 'naam' (maakt het aan als het nog niet bestaat) en geeft alles door aan GitHub."""
+    lijst = lees_profielen()
+    if lijst[0].get("naam") == naam:
+        sys.exit(f"{naam} is het hoofdprofiel; die groep koppel je met: python setup_telegram.py --groep")
+
+    def koppel(token, chat):
+        tekst = f"✅ Gekoppeld aan zoekprofiel '{naam}'. Zodra de eisen erin staan, komen hier de woningmeldingen."
+        antwoord = api(token, "sendMessage", chat_id=chat["id"], text=tekst)
+        chat_id = (antwoord.get("parameters") or {}).get("migrate_to_chat_id") or chat["id"]
+        if chat_id != chat["id"]:  # Telegram heeft de groep omgezet naar een supergroep, met een nieuw ID
+            antwoord = api(token, "sendMessage", chat_id=chat_id, text=tekst)
+        if not antwoord.get("ok"):
+            sys.exit(f"Kon geen bericht in de groep zetten: {antwoord.get('description')}")
+        p = next((x for x in lijst if x.get("naam") == naam), None)
+        if p is None:
+            p = {"naam": naam, "actief": False}  # pas aan als de eisen erin staan
+            lijst.append(p)
+        p["chat_id"] = str(chat_id)
+        PROFIELEN.write_text(KOP + yaml.safe_dump({"profielen": lijst}, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        print(f"\nGroep '{chat.get('title', '')}' gekoppeld aan profiel {naam} (opgeslagen in profielen.yaml).")
+        if p.get("actief") is False:
+            print("Het profiel staat nog uit (actief: false) tot de eisen erin staan.")
+        profielen_naar_github()
+
+    groep(koppel)
 
 
 def main():
@@ -97,4 +160,14 @@ def main():
 
 
 if __name__ == "__main__":
-    groep() if "--groep" in sys.argv else main()
+    if "--groep" in sys.argv:
+        groep()
+    elif "--profiel" in sys.argv:
+        i = sys.argv.index("--profiel")
+        if i + 1 >= len(sys.argv):
+            sys.exit("Geef de naam van het profiel, bv.: python setup_telegram.py --profiel broer")
+        profiel(sys.argv[i + 1])
+    elif "--profielen" in sys.argv:
+        profielen_naar_github()
+    else:
+        main()

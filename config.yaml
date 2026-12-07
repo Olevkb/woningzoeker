@@ -69,83 +69,90 @@ huurtoeslag:
 # Teksten in de advertentie. Elke regel is een zoekpatroon (hoofdletters maken niet uit).
 # Alleen wat expliciet in de advertentie staat telt; staat er niets, dan valt hij niet af.
 tekst:
-  # Advertentie wordt OVERGESLAGEN als een van deze patronen erin staat.
+  # Advertentie wordt OVERGESLAGEN als een van deze patronen erin staat. In groepen: 'altijd' geldt voor iedereen,
+  # de rest alleen als het profiel erom vraagt (eisen in het profiel; zonder profiel gelden ze allemaal).
   uitsluiten:
-    # corporatiewoning met wachtlijst (Rentola, nov 2026: 'Voorrang grote gezinnen'); jaren inschrijfduur nodig
-    - voorrang (voor )?(grote |kleine )?gezinnen
-    - \binschrijfduur\b
-    - \bwoningnet\b
-    # alleen werkenden, in andere woorden (Rentola/JLG, nov 2026: 'sharing possible for 2 working professionals')
-    - (possible|mogelijk|allowed|toegestaan|suitable|geschikt) (for|voor) (2 |two |twee )?(young )?working professionals
-    # koopwoning: sommige makelaars zetten koop en huur door elkaar, en '€ 439.000' mag nooit als huur doorgaan
-    - kosten koper
-    - \bk\.k\.
-    - vrij op naam
-    - \bv\.o\.n\.
-    - \bkoopprijs\b
-    # studenten niet welkom, alleen werkenden, bedrijven of senioren
-    - geen studenten\b
-    - niet (geschikt )?(voor|aan) studenten
-    - studenten (zijn |worden )?niet (welkom|toegestaan|geaccepteerd)
-    - no students?\b
-    - not (suitable |available )?for students
-    - students? (will |are |is )?(not|never) (be )?(allowed|accepted|welcome|considered)
-    - professionals only
-    - only (for )?(young )?(working )?professionals
-    - (looking for|seeking|searching for|suitable for|preferably|ideal for|intended for|bij voorkeur|op zoek naar|zoeken|gezocht) (an? |a young )?(young )?(working )?professionals?
-    - alleen (voor )?werkenden
-    - (geschikt|bedoeld) voor (een )?werkende
-    - expats? only|only (for )?expats?
-    - company let\b
-    - bedrijfsverhuur
-    - alleen via (de |je |uw )?werkgever
-    - only (through|via) (an? |your )?employer
-    - \b55\+
-    - 55 jaar (of|en) ouder
-    - seniorenwoning
-    - senioren(complex|appartement)
-    # niet geschikt voor 2 vrienden
-    - \b1 persoon\b
-    - \b1 person\b
-    - (één|one|single) (persoon|person)\b
-    - single occupancy
-    - (alleen|uitsluitend) (geschikt )?voor (een )?(stel|koppel|echtpaar)
-    - \b(couples?|stel) only
-    - only (suitable )?for (a )?couples?
-    - geen (woning)?delers
-    - geen (woning)?delen\b
-    - niet (geschikt )?(aan|voor) (woning)?delers
-    - niet geschikt (om te delen|voor (woning)?delen)
-    - (woning)?delen (is )?niet (toegestaan|mogelijk)
-    - no (house ?)?sharers
-    - not (suitable |available )?for (house ?)?shar(ing|ers)
-    - no (house ?)?sharing
-    - sharing (is )?not (allowed|permitted|possible)
-    # geen huurtoeslag mogelijk: niet zelfstandig, niet inschrijven, geen echt huurcontract
-    - onzelfstandig
-    - gedeelde (keuken|badkamer|douche|toilet|sanitair)
-    - \b(keuken|badkamer|toilet|douche|sanitair|huiskamer|woonkamer)\s*:?\s*gedeeld
-    - huurtoeslag( mogelijk)?\s*:?\s*(niet mogelijk|nee)\b
-    - shared (kitchen|bathroom|toilet)
-    - anti-?kraak
-    - leegstand(s)?beheer
-    - bruikleen(overeenkomst|contract)
-    - inschrijv\w* (is )?niet (mogelijk|toegestaan)
-    - geen inschrijving
-    - registration (is )?not (possible|allowed)
-    - no registration
-    - not possible to register
-    # garantsteller expliciet uitgesloten
-    - geen garantstellers?\b(?!\s+(nodig|vereist|noodzakelijk|verplicht))
-    - garantstell\w* (is |zijn |wordt |worden )?niet (mogelijk|toegestaan|geaccepteerd)
-    - \bno guarantors?\b(?!\s+(needed|required))
-    - guarantors? (are |is )?not (accepted|allowed|possible)
-    - eigen inkomen (is )?(vereist|verplicht|noodzakelijk)
-    - own income (is )?required
-    # short stay (korter dan 6 maanden)
-    - short[- ]stay
-    - kortdurend verblijf
-    - (huurperiode|rental period|lease term|contractduur)\s*:?\s*(max(imaal|imum)?\.?\s*)?[1-5]\s*(maanden|months)\b
+    altijd:
+      # corporatiewoning met wachtlijst (Rentola, nov 2026: 'Voorrang grote gezinnen'); jaren inschrijfduur nodig
+      - voorrang (voor )?(grote |kleine )?gezinnen
+      - \binschrijfduur\b
+      - \bwoningnet\b
+      # koopwoning: sommige makelaars zetten koop en huur door elkaar, en '€ 439.000' mag nooit als huur doorgaan
+      - kosten koper
+      - \bk\.k\.
+      - vrij op naam
+      - \bv\.o\.n\.
+      - \bkoopprijs\b
+      # alleen voor bedrijven, expats of senioren
+      - expats? only|only (for )?expats?
+      - company let\b
+      - bedrijfsverhuur
+      - \b55\+
+      - 55 jaar (of|en) ouder
+      - seniorenwoning
+      - senioren(complex|appartement)
+      # geen zelfstandige woning, geen inschrijving of geen echt huurcontract
+      - onzelfstandig
+      - gedeelde (keuken|badkamer|douche|toilet|sanitair)
+      - \b(keuken|badkamer|toilet|douche|sanitair|huiskamer|woonkamer)\s*:?\s*gedeeld
+      - shared (kitchen|bathroom|toilet)
+      - anti-?kraak
+      - leegstand(s)?beheer
+      - bruikleen(overeenkomst|contract)
+      - inschrijv\w* (is )?niet (mogelijk|toegestaan)
+      - geen inschrijving
+      - registration (is )?not (possible|allowed)
+      - no registration
+      - not possible to register
+      # short stay (korter dan 6 maanden)
+      - short[- ]stay
+      - kortdurend verblijf
+      - (huurperiode|rental period|lease term|contractduur)\s*:?\s*(max(imaal|imum)?\.?\s*)?[1-5]\s*(maanden|months)\b
+    studenten:
+      - geen studenten\b
+      - niet (geschikt )?(voor|aan) studenten
+      - studenten (zijn |worden )?niet (welkom|toegestaan|geaccepteerd)
+      - no students?\b
+      - not (suitable |available )?for students
+      - students? (will |are |is )?(not|never) (be )?(allowed|accepted|welcome|considered)
+      # alleen werkenden
+      - professionals only
+      - only (for )?(young )?(working )?professionals
+      - (looking for|seeking|searching for|suitable for|preferably|ideal for|intended for|bij voorkeur|op zoek naar|zoeken|gezocht) (an? |a young )?(young )?(working )?professionals?
+      - (possible|mogelijk|allowed|toegestaan|suitable|geschikt) (for|voor) (2 |two |twee )?(young )?working professionals
+      - alleen (voor )?werkenden
+      - (geschikt|bedoeld) voor (een )?werkende
+      - alleen via (de |je |uw )?werkgever
+      - only (through|via) (an? |your )?employer
+    delers:
+      - (alleen|uitsluitend) (geschikt )?voor (een )?(stel|koppel|echtpaar)
+      - \b(couples?|stel) only
+      - only (suitable )?for (a )?couples?
+      - geen (woning)?delers
+      - geen (woning)?delen\b
+      - niet (geschikt )?(aan|voor) (woning)?delers
+      - niet geschikt (om te delen|voor (woning)?delen)
+      - (woning)?delen (is )?niet (toegestaan|mogelijk)
+      - no (house ?)?sharers
+      - not (suitable |available )?for (house ?)?shar(ing|ers)
+      - no (house ?)?sharing
+      - sharing (is )?not (allowed|permitted|possible)
+      - sharing possibility:? no\b
+    samen:
+      # woning voor 1 persoon; geldt als het profiel met 2 of meer mensen zoekt
+      - \b1 persoon\b
+      - \b1 person\b
+      - (één|one|single) (persoon|person)\b
+      - single occupancy
+    huurtoeslag:
+      - huurtoeslag( mogelijk)?\s*:?\s*(niet mogelijk|nee)\b
+    garantsteller:
+      - geen garantstellers?\b(?!\s+(nodig|vereist|noodzakelijk|verplicht))
+      - garantstell\w* (is |zijn |wordt |worden )?niet (mogelijk|toegestaan|geaccepteerd)
+      - \bno guarantors?\b(?!\s+(needed|required))
+      - guarantors? (are |is )?not (accepted|allowed|possible)
+      - eigen inkomen (is )?(vereist|verplicht|noodzakelijk)
+      - own income (is )?required
 
   # Inkomenseis: met garantsteller erbij → 🤝, zonder → grote waarschuwing bovenaan.
   inkomenseis:
@@ -191,10 +198,12 @@ tekst:
 makelaarbeleid:
   vb&t Verhuurmakelaars:
     uitsluiten: geen studenten en geen garantstellers
+    geldt_voor: [studenten, garantsteller]
     pagina: https://vbtverhuurmakelaars.nl/toewijzingscriteria
     zin: Ben je student, dan kun je helaas niet bij ons huren
   Verhuurtbeter:
     uitsluiten: op dit moment geen woningen voor studenten of garantstellers
+    geldt_voor: [studenten, garantsteller]
     pagina: https://www.verhuurtbeter.nl/FAQ
     zin: geen woningen waar je met studenteninkomen/garantstellers in aanmerking kunt komen
   Rotsvast:

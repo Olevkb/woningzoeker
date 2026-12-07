@@ -67,6 +67,7 @@ class Kamernet(Bron):
         w.verhuurder = VERHUURDERS.get(d.get("landlordTypeId")) or (naam if len(naam) > 2 else "")
         w.gratis_reageren = bool(d.get("isReactForFree")) or w.gratis_reageren
         w.afgewezen, label = bezigheid_oordeel(d.get("candidateStatusId"))
+        w.afgewezen_voor = "studenten" if w.afgewezen else ""
         if label and label not in w.opmerkingen:
             w.opmerkingen.append(label)
         delen = (d.get("dutchTitle"), d.get("dutchDescription"), d.get("englishTitle"), d.get("englishDescription"))

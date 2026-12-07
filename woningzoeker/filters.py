@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timedelta
 
 from . import tekst as t
-from .model import Woning
+from .model import PRIJSSOORTEN, Woning
 
 GEEN_WONING = {"kamer", "studio", "parkeerplaats", "garage", "berging", "woonboot ligplaats"}
 MIDDENHUUR = (932.93, 1228.07)  # 2026; daarvoor is in Amsterdam een huisvestingsvergunning nodig
@@ -42,15 +42,28 @@ _GEEN_BEZWAAR = re.compile(r"geen (?:probleem|bezwaar)|no (?:problem|objection)|
 _ZINSGRENS = ".!?;•|()"
 
 
-def niet_welkom(tekst: str) -> str:
-    """Het stukje tekst dat zegt dat studenten, delers of garantstellers niet welkom zijn, of ''."""
+_GROEP_VAN = [(re.compile(r"student|ouderverklaring", re.I), "studenten"), (re.compile(r"garant|guarant", re.I), "garantsteller")]
+
+
+def niet_welkom(tekst: str, groepen=None) -> str:
+    """Het stukje tekst dat zegt dat studenten, delers of garantstellers niet welkom zijn, of ''.
+
+    groepen: alleen voor deze groepen kijken (studenten, delers, garantsteller); None = allemaal.
+    """
     for p in _NIET_WELKOM:
         for m in p.finditer(tekst):
+            groep = next((g for patroon, g in _GROEP_VAN if patroon.search(m.group(0))), "delers")
+            if groepen is not None and groep not in groepen:
+                continue
             begin = max(tekst.rfind(c, 0, m.start()) for c in _ZINSGRENS) + 1
             eind = min([i for i in (tekst.find(c, m.end()) for c in _ZINSGRENS) if i >= 0] or [len(tekst)])
             if not _GEEN_BEZWAAR.search(tekst[begin:eind]):
                 return m.group(0).strip()
     return ""
+
+
+# Wat een profiel nodig heeft. Zonder profiel gelden alle groepen (zo werkte de zoeker voor één groep vrienden).
+STANDAARD_EISEN = {"studenten": True, "delers": True, "garantsteller": True, "huurtoeslag": True, "personen": 2}
 
 
 def _patronen(lijst):
@@ -69,8 +82,11 @@ class Filter:
     def __init__(self, cfg: dict):
         z = cfg["zoeken"]
         self.plaats = (z.get("plaats") or "").lower()
-        self.budget = {int(n): grenzen for n, grenzen in z["budget"].items()}
+        # per aantal bewoners: {kaal, service, alles}, of één bedrag dat voor alle drie geldt
+        self.budget = {int(n): g if isinstance(g, dict) else dict.fromkeys(PRIJSSOORTEN, g) for n, g in z["budget"].items()}
         self.max_bewoners = max(self.budget)
+        self.min_bewoners = min(self.budget)
+        self.geen_woning = {x.lower() for x in z.get("soorten_uitsluiten") or GEEN_WONING}
         self.min_slaapkamers = z.get("min_slaapkamers", 0)
         self.min_kamers = z.get("min_kamers", 0)
         self.min_m2 = z.get("min_m2", 0)
@@ -79,7 +95,16 @@ class Filter:
         self.buurten_uit = {x.lower() for x in z.get("buurten_uitsluiten") or []}
         self.toeslag = (cfg.get("huurtoeslag") or {}).get("per_maand", 0)
         tk = cfg.get("tekst") or {}
-        self.uitsluiten = _patronen(tk.get("uitsluiten"))
+        eisen = {**STANDAARD_EISEN, **(cfg.get("eisen") or {})}
+        self.groepen = {"altijd"} | {g for g in ("studenten", "delers", "garantsteller", "huurtoeslag") if eisen[g]}
+        if eisen["personen"] >= 2:
+            self.groepen.add("samen")
+        self.garantsteller_nodig = bool(eisen["garantsteller"])
+        self.personen = int(eisen["personen"])
+        uitsluiten = tk.get("uitsluiten") or {}
+        if isinstance(uitsluiten, list):  # oude config: één lijst, geldt altijd
+            uitsluiten = {"altijd": uitsluiten}
+        self.uitsluiten = [p for groep, lijst in uitsluiten.items() if groep in self.groepen for p in _patronen(lijst)]
         self.inkomenseis = _patronen(tk.get("inkomenseis"))
         self.garantsteller = _patronen(tk.get("garantsteller"))
         self.oplichting = _patronen(tk.get("oplichting"))
@@ -89,16 +114,16 @@ class Filter:
     # --- budget ---
 
     def bewoners(self, w: Woning) -> int:
-        """Hoeveel mensen er maximaal kunnen wonen: één per slaapkamer (minimaal 2)."""
-        slpk = w.slaapkamers if w.slaapkamers is not None else (w.kamers - 1 if w.kamers else 2)
-        return max(2, min(slpk, self.max_bewoners))
+        """Hoeveel mensen er maximaal kunnen wonen: één per slaapkamer (minimaal het kleinste aantal uit het budget)."""
+        slpk = w.slaapkamers if w.slaapkamers is not None else (w.kamers - 1 if w.kamers else self.min_bewoners)
+        return max(self.min_bewoners, min(slpk, self.max_bewoners))
 
     def grens(self, bewoners: int, soort: str | None) -> int:
         return self.budget[bewoners][soort or "kaal"]
 
     def nodig_bewoners(self, w: Woning) -> int | None:
         """Met hoeveel bewoners de woning binnen het budget valt, of None als dat nooit lukt."""
-        for n in range(2, self.bewoners(w) + 1):
+        for n in range(self.min_bewoners, self.bewoners(w) + 1):
             if n in self.budget and w.prijs <= self.grens(n, w.prijs_soort):
                 return n
         return None
@@ -116,13 +141,14 @@ class Filter:
         """
         if self.plaats and w.plaats and w.plaats.lower() != self.plaats:
             return f"ligt in {w.plaats}"
-        if w.soort in GEEN_WONING:
+        if w.soort in self.geen_woning:
             return f"is een {w.soort}"
         if w.status:
             return w.status
-        if regel := (self.beleid.get(w.bron) or {}).get("uitsluiten"):
-            return f"voorwaarden: {w.bron}: {regel}"
-        if w.afgewezen:
+        beleid = self.beleid.get(w.bron) or {}
+        if beleid.get("uitsluiten") and self.geldt(beleid.get("geldt_voor")):
+            return f"voorwaarden: {w.bron}: {beleid['uitsluiten']}"
+        if w.afgewezen and self.geldt([w.afgewezen_voor] if w.afgewezen_voor else None):
             return f"voorwaarden: {w.afgewezen}"
         if w.prijs is None:
             return None if voorlopig else "geen prijs"
@@ -145,11 +171,15 @@ class Filter:
             return f"te klein ({w.m2} m²)"
         if w.inschrijving is False:
             return "inschrijven niet mogelijk"
-        if w.max_personen is not None and w.max_personen < 2:
+        if w.max_personen is not None and w.max_personen < self.personen:
             return f"max {w.max_personen} persoon"
         if w.beschikbaar and w.einddatum and w.einddatum - w.beschikbaar < SHORT_STAY:
             return f"short stay (tot {w.einddatum:%d-%m-%Y})"
         return None
+
+    def geldt(self, groepen) -> bool:
+        """Geldt een regel voor deze groepen voor dit profiel? Geen groepen genoemd = altijd."""
+        return not groepen or any(g in self.groepen for g in groepen)
 
     def wijk(self, w: Woning, wijken: list[str], buurt: str, definitief: bool) -> str | None:
         if not wijken:
@@ -179,7 +209,7 @@ class Filter:
         for p in self.uitsluiten:
             if m := p.search(tekst):
                 return f"tekst: '{m.group(0)}'"
-        if zin := niet_welkom(tekst):
+        if zin := niet_welkom(tekst, self.groepen):
             return f"tekst: '{zin}'"
 
         labels = list(w.labels) + [o for o in w.opmerkingen if o not in w.labels]
@@ -203,9 +233,9 @@ class Filter:
             if duur:
                 labels[labels.index("⏳ tijdelijk contract")] = f"⏳ tijdelijk contract ({duur})"
 
-        n = self.nodig_bewoners(w) or 2
-        if n > 2:
-            labels.append(f"👥 alleen betaalbaar met {n} personen (verhuurder heeft dan een omzettingsvergunning nodig)")
+        n = self.nodig_bewoners(w) or self.min_bewoners
+        if n > self.min_bewoners:
+            labels.append(f"👥 alleen betaalbaar met {n} personen" + (" (verhuurder heeft dan een omzettingsvergunning nodig)" if n > 2 else ""))
         if (w.prijs_soort in (None, "kaal") and MIDDENHUUR[0] <= w.prijs <= MIDDENHUUR[1]) or re.search(r"middenhuur|middeldure huur|mid-?rent", tekst, re.I):
             labels.append("🏷 middenhuur: je hebt een huisvestingsvergunning van de gemeente nodig")
         if w.prijs < MIDDENHUUR[0]:
@@ -231,7 +261,9 @@ class Filter:
             eis_tekst = f"{keer}× huur" if keer else "genoemd"
             if garant:
                 labels.append(f"🤝 garantsteller mogelijk (inkomenseis {eis_tekst})")
-            else:
+            elif self.garantsteller_nodig:
                 labels.append(f"⚠️ INKOMENSEIS {eis_tekst.upper()} – GARANTSTELLER NIET GENOEMD, VRAAG DIT EERST NA")
+            else:
+                labels.append(f"💼 inkomenseis {eis_tekst}")
         elif garant:
             labels.append("🤝 garantsteller mogelijk")

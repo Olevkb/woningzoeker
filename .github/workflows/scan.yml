@@ -47,6 +47,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PROFIELEN: ${{ secrets.PROFIELEN }}  # zoekprofielen en hun Telegram-groepen (docs/profielen.md); mag leeg zijn
           GMAIL_ADRES: ${{ secrets.GMAIL_ADRES }}
           GMAIL_APP_WACHTWOORD: ${{ secrets.GMAIL_APP_WACHTWOORD }}
           MODUS: ${{ inputs.modus || 'scan' }}

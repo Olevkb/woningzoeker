@@ -166,6 +166,29 @@ class Tekst(unittest.TestCase):
         for verwacht in ("⏳ tijdelijk contract (24 maanden)", "🎓 jongeren-/campuscontract"):
             self.assertTrue(any(l.startswith(verwacht) for l in labels), (verwacht, labels))
 
+    def test_eisen_per_profiel(self):
+        import copy
+
+        werkend = copy.deepcopy(CFG)
+        werkend["eisen"] = {"studenten": False, "garantsteller": False}
+        f = Filter(werkend)
+
+        def oordeel(t, **kw):
+            w = woning(omschrijving=t, **kw)
+            return f.tekst(w), w.labels
+
+        self.assertIsNone(oordeel("No students. Working professionals only.")[0])
+        self.assertIsNone(oordeel("Geen garantstellers.")[0])
+        self.assertIsNotNone(oordeel("Geen woningdelers.")[0])  # delers geldt nog wel
+        self.assertIsNotNone(oordeel("Kosten koper")[0])  # altijd
+        self.assertIsNone(f.basis(woning(bron="vb&t Verhuurmakelaars")))  # geldt alleen voor studenten/garantstellers
+        self.assertIsNone(f.basis(woning(afgewezen="Kamernet: geen studenten (alleen werkend)", afgewezen_voor="studenten")))
+        _, labels = oordeel("Inkomenseis: 3 x de huur.")
+        self.assertIn("💼 inkomenseis 3× huur", labels)  # geen grote waarschuwing als er geen garantsteller nodig is
+        # zonder profiel: alles zoals voorheen
+        self.assertIsNotNone(self.check("No students.")[0])
+        self.assertIsNotNone(self.check("Sharing Possibility No Available from 01-01")[0])  # Expat Housing, dec 2026
+
     def test_niet_welkom_in_andere_woorden(self):
         # echte zinnen uit meldingen van 8-27 november die de vaste lijst miste
         for t in [

@@ -106,3 +106,18 @@ Van de 51 meldingen tussen 8 en 27 november kwamen er 18 uit de mails van Parari
 2. **Bredere regel voor 'niet welkom'.** Naast de vaste lijst herkent de zoeker een ontkenning vlak bij studenten, delers of garantstellers ("behoren NIET tot onze doelgroep", "wordt niet verhuurd aan studenten", "not with guarantors"). Uitzonderingen: "geen probleem voor studenten", "garantsteller niet nodig", "not only for students". Een woord met een dubbele punt begint een nieuw kenmerk ("Students: allowed with guarantors Pets: not allowed" is dus géén afwijzing).
 3. **Corporatiewoningen** ("Voorrang grote gezinnen", inschrijfduur, WoningNet) vallen af. "Loting" niet: vrije-sectormakelaars verloten ook onder geschikte kandidaten.
 4. **Dubbelen.** Eén woning in een Pararius-mail gaf drie meldingen; nu één. Dezelfde woning twee keer op dezelfde site (andere code) wordt herkend.
+
+## 12. Profielen en eisen per groep (7 december)
+
+De zoeker kan nu voor meerdere mensen zoeken, elk met een eigen profiel en een eigen Telegram-groep (uitleg: [profielen.md](profielen.md)). Daarvoor zijn de uitsluitingen in `config.yaml` in groepen gezet:
+
+| Groep | Voorbeelden | Geldt voor |
+|---|---|---|
+| `altijd` | koop, short stay, onzelfstandig, antikraak, 55+, company let, corporatie | iedereen |
+| `studenten` | "no students", "working professionals only", "via werkgever" | profielen met `studenten: true` |
+| `delers` | "geen woningdelers", "couples only", "Sharing Possibility No" | `delers: true` |
+| `samen` | "1 persoon", "single occupancy" | `personen` 2 of meer |
+| `huurtoeslag` | "huurtoeslag niet mogelijk" | `huurtoeslag: true` |
+| `garantsteller` | "geen garantsteller", "eigen inkomen vereist" | `garantsteller: true` |
+
+De brede regel voor 'niet welkom' (§ 11.2), de regels per makelaar (vb&t, Verhuurtbeter: `geldt_voor: [studenten, garantsteller]`) en het Kamernet-veld (alleen voor studenten) volgen dezelfde groepen. De grote ⚠️-waarschuwing bij een inkomenseis zonder garantsteller komt alleen bij profielen die een garantsteller nodig hebben; de anderen krijgen "💼 inkomenseis". Het hoofdprofiel heeft alle groepen aan en werkt dus precies als voorheen.

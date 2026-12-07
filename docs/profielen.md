@@ -1,0 +1,97 @@
+# Profielen: één zoeker voor meerdere mensen
+
+Sinds 7 december 2026 kan de zoeker voor meerdere mensen tegelijk zoeken. Hij bekijkt elke site één keer en
+beoordeelt elke advertentie per profiel. Elk profiel heeft zijn eigen eisen en zijn eigen Telegram-groep; de bot
+is voor iedereen dezelfde.
+
+## Waar de profielen staan
+
+- **Op GitHub:** in de secret `PROFIELEN` (Settings → Secrets → Actions). Niet in de repository zelf: die is openbaar.
+- **Lokaal:** in `profielen.yaml` naast `config.yaml` (staat in `.gitignore`).
+- Geen profielen? Dan draait alleen het hoofdprofiel: `config.yaml` met de groep uit `TELEGRAM_CHAT_ID`, zoals altijd.
+
+Het **eerste profiel is het hoofdprofiel**: dat is jouw eigen groep. Het gebruikt het geheugen van vóór de profielen
+en krijgt ook de berichten over storingen en gewijzigde voorwaarden van makelaars. Laat daar `chat_id` weg: dan
+geldt `TELEGRAM_CHAT_ID`.
+
+Is `PROFIELEN` niet te lezen (bv. een tikfout), dan draait alleen het hoofdprofiel en krijg je daar één bericht over.
+
+## Een profiel toevoegen
+
+1. Maak in Telegram een groep met de persoon (of de mensen) en voeg de bot toe.
+2. Draai in de map van de woningzoeker op je laptop:
+
+   ```powershell
+   python setup_telegram.py --profiel broer
+   ```
+
+   en stuur in de nieuwe groep `/start@<naam van de bot>`. Het profiel komt in `profielen.yaml`, met de groep erbij,
+   maar staat nog uit (`actief: false`).
+3. Zet de eisen erin (zie hieronder; dit kan Claude ook doen aan de hand van de antwoorden op de vragenlijst),
+   haal `actief: false` weg en geef het door:
+
+   ```powershell
+   python setup_telegram.py --profielen
+   ```
+
+Bij de volgende scan krijgt de groep een welkomstbericht en de passende woningen die de zoeker de afgelopen 48 uur al
+zag (maximaal 60 advertenties per scan, dus het kan een paar scans duren). Daarna alleen nog nieuwe woningen.
+
+## Wat er in een profiel staat
+
+Alles is optioneel behalve `naam` (en `chat_id`, behalve bij het hoofdprofiel). Wat er niet staat, komt uit
+`config.yaml`.
+
+```yaml
+profielen:
+  - naam: hoofd                # jouw groep; chat_id uit TELEGRAM_CHAT_ID
+
+  - naam: broer                # bijnaam: hij komt in het logboek van GitHub, en dat is openbaar
+    chat_id: "-1001234567890"  # wordt ingevuld door setup_telegram.py --profiel
+    zoeken:                    # zelfde velden als 'zoeken' in config.yaml; per veld vervangen
+      budget:
+        1: 1600                # één bedrag = voor kale huur, incl. service en incl. alles hetzelfde
+      min_slaapkamers: 1
+      min_kamers: 2
+      min_m2: 30
+      gemeubileerd: label      # of: uitsluiten
+      soorten_uitsluiten: [kamer, parkeerplaats, garage, berging, woonboot ligplaats]  # studio mag dan wel
+      wijken: [Oude Pijp, Nieuwe Pijp, Zuid Pijp]
+    huurtoeslag:
+      per_maand: 0
+    eisen:
+      studenten: false         # true = advertenties die studenten weren vallen af
+      delers: false            # true = 'geen woningdelers', 'alleen stellen' vallen af
+      garantsteller: false     # true = 'geen garantsteller', 'eigen inkomen vereist' vallen af
+      huurtoeslag: false       # true = 'huurtoeslag niet mogelijk' valt af
+      personen: 1              # 2 of meer: woningen 'voor 1 persoon' vallen af
+
+  - naam: oud-profiel
+    chat_id: "-1009876543210"
+    actief: false              # tijdelijk uit
+```
+
+Zonder `eisen` gelden ze allemaal (zo zoekt het hoofdprofiel). De regels zelf staan in `config.yaml` onder
+`tekst.uitsluiten`, in groepen: `altijd` (koop, short stay, onzelfstandig, ...) geldt voor iedereen.
+
+**Budget en personen.** Het budget is per aantal bewoners. Het kleinste aantal in het budget is het minimum: met
+`budget: {1: 1600}` zoekt het profiel voor één persoon; met `{2: 2600, 3: 3250}` voor 2 of 3 personen (één per
+slaapkamer). `personen` zegt hoeveel mensen er sowieso gaan wonen: een advertentie met 'max 1 persoon' valt af als
+dat er meer zijn.
+
+## Vragenlijst voor een nieuw profiel
+
+1. In welke wijken of buurten wil je wonen? (Amsterdam; andere steden scant de zoeker nog niet)
+2. Met hoeveel mensen ga je wonen, en is het een stel of zijn het woningdelers?
+3. Wat is de maximale huur, en is dat kaal, inclusief servicekosten of inclusief alles? Krijg je huurtoeslag?
+4. Hoeveel slaapkamers en m² minimaal? Mag een studio?
+5. Studeer je, werk je, of allebei? Heb je een garantsteller nodig om aan de inkomenseis te voldoen?
+6. Gemeubileerd: niet melden, of melden met een label? Tijdelijk contract ok?
+7. Huisdieren, of andere dingen die een advertentie kunnen uitsluiten?
+
+## Privacy
+
+- Wat in het logboek van GitHub staat, is openbaar. Daarom staan daar alleen de bijnaam en de gemelde woningen van
+  een profiel, niet de afgewezen woningen met hun reden (die verraden het budget). Gebruik geen echte namen.
+- De chat-ID's en eisen staan alleen in de secret en in `profielen.yaml` op je eigen laptop.
+- De meldingen van een profiel gaan alleen naar de groep van dat profiel.
