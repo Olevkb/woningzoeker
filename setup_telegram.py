@@ -56,7 +56,7 @@ def groep(koppel=None, overslaan=(), titel: str = ""):
     naam = api(token, "getMe")["result"]["username"]
     print(f"Zorg dat @{naam} in de groep zit en stuur daar dit bericht:  /start@{naam}")
     print("Ik wacht maximaal 3 minuten...")
-    eind, offset = time.time() + 180, None
+    eind, offset, weg = time.time() + 180, None, set()
     while time.time() < eind:
         gevonden = {}
         updates = api(token, "getUpdates", timeout=20, offset=offset, allowed_updates='["message","my_chat_member"]').get("result", [])
@@ -64,10 +64,18 @@ def groep(koppel=None, overslaan=(), titel: str = ""):
             offset = max(u["update_id"] for u in updates) + 1
         for update in updates:
             for soort in ("message", "my_chat_member"):
-                chat = (update.get(soort) or {}).get("chat") or {}
+                d = update.get(soort) or {}
+                chat = d.get("chat") or {}
+                # groep die een supergroep werd (bv. na 'alleen-lezen'), of waar de bot uit is: niet meer kiezen
+                status = (d.get("new_chat_member") or {}).get("status")
+                if d.get("migrate_to_chat_id") or status in ("left", "kicked"):
+                    weg.add(chat.get("id"))
+                elif status:
+                    weg.discard(chat.get("id"))  # later opnieuw toegevoegd
                 if (chat.get("type") in ("group", "supergroup") and str(chat["id"]) not in overslaan
                         and titel.lower() in (chat.get("title") or "").lower()):
                     gevonden[chat["id"]] = chat
+        gevonden = {k: v for k, v in gevonden.items() if k not in weg}
         if len(gevonden) > 1:
             namen = ", ".join(f"'{c.get('title', '')}'" for c in gevonden.values())
             sys.exit(f"Meerdere groepen gevonden: {namen}. Zet de naam van de juiste groep erachter, "
