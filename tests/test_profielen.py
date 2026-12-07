@@ -105,10 +105,11 @@ class Scan(unittest.TestCase):
 
         class Melder:
             def __init__(self):
-                self.woningen, self.teksten, self.correcties = [], [], []
+                self.woningen, self.teksten, self.correcties, self.links = [], [], [], []
 
             def woning(self, w, cfg):
                 self.woningen.append(w.id)
+                self.links.append(w.url)
 
             def tekst(self, t):
                 self.teksten.append(t)
@@ -126,8 +127,8 @@ class Scan(unittest.TestCase):
         z.melder, z.melders = Melder(), {"broer": Melder()}
         self.z = z
 
-    def scan(self):
-        with mock.patch("woningzoeker.__main__.maak_bronnen", return_value=[self.bron]):
+    def scan(self, *extra):
+        with mock.patch("woningzoeker.__main__.maak_bronnen", return_value=[self.bron, *extra]):
             self.z.scan()
 
     def test_ieder_profiel_eigen_meldingen_en_geheugen(self):
@@ -173,7 +174,77 @@ class Scan(unittest.TestCase):
         self.assertEqual(stand, {"Testmakelaar:A": 1, "Testmakelaar:B": 3, "Testmakelaar:C": 1})
 
 
+    def test_mailwoning_bij_een_ander_zonder_jouw_inloglink(self):
+        class Mail:
+            naam, interval_minuten = "Pararius", 0
+
+            def zoek(self, web):
+                return [Woning(bron="Pararius", id="M", url="https://www.pararius.nl/redirect?token=geheim", straat="Herengracht",
+                               huisnummer="5", prijs=2500, slaapkamers=2, m2=70, plaats="Amsterdam")]
+
+            def gezond(self, woningen):
+                return True
+
+            def details(self, web, w):
+                pass
+
+        self.z._bronnen = {}
+        self.scan(Mail())
+        hoofd, broer = self.z.melder, self.z.melders["broer"]
+        self.assertIn("https://www.pararius.nl/redirect?token=geheim", hoofd.links)  # jouw eigen groep: zoals altijd
+        self.assertIn("M", broer.woningen)
+        self.assertFalse(any("token" in x for x in broer.links))
+        self.assertTrue(any(x.startswith("https://www.pararius.nl/huurwoningen/amsterdam") for x in broer.links))
+
+    def test_weekoverzicht_en_weekbericht(self):
+        from woningzoeker.__main__ import weekoverzicht
+
+        z = self.z
+        self.scan()
+        z.opslag.meta_bewaar("fouten", {"Klok Real Estate": {"sinds": "2026-12-01", "gemeld": True}, "Kort": {"sinds": "x", "gemeld": False}})
+        z._tel_mislukt("broer")
+        tekst = weekoverzicht(z.opslag, z.profielen, z.opslag.meta_haal("fouten"), z.opslag.meta_haal("mislukt"))
+        self.assertIn("<b>wij (jouw groep)</b>: 1 gemeld", tekst)
+        self.assertIn("• Prinsengracht 3, €2.500 (Testmakelaar)", tekst)
+        self.assertIn("Afgewezen vooral: uitgesloten in de tekst 1 · te weinig kamers 1", tekst)
+        self.assertIn("<b>broer</b>: 3 gemeld", tekst)
+        self.assertIn("⚠️ 1 bericht(en) konden niet naar deze groep", tekst)
+        self.assertIn("🔧 Werken nu niet: Klok Real Estate", tekst)
+        self.assertNotIn("Kort", tekst)  # nog geen 2 uur stuk
+
+        zondag = datetime(2026, 12, 13, 19, 5)
+        for moment in (datetime(2026, 12, 12, 20, 0), datetime(2026, 12, 13, 18, 59)):
+            z._wekelijks(moment)
+        self.assertFalse(any(t.startswith("📊") for t in z.melder.teksten))
+        z._wekelijks(zondag)
+        z._wekelijks(zondag + timedelta(hours=2))  # niet twee keer
+        self.assertEqual(sum(t.startswith("📊") for t in z.melder.teksten), 1)
+        self.assertEqual([t for t in z.melders["broer"].teksten if t.startswith("🟢")],
+                         ["🟢 Nog actief. Afgelopen week 3 nieuwe advertenties bekeken, 3 pasten bij jullie zoekprofiel."])
+        self.assertEqual(z.opslag.meta_haal("mislukt"), {})
+        z._wekelijks(zondag + timedelta(days=7))
+        self.assertEqual(sum(t.startswith("📊") for t in z.melder.teksten), 2)
+
+    def test_dagbericht_alleen_in_de_hoofdgroep(self):
+        z = self.z
+        z.opslag.meta_bewaar("laatste_update", (datetime.now() - timedelta(hours=25)).isoformat())
+        z._dagelijks({"bekeken": 10, "gemeld": {"wij": 1, "broer": 2}})
+        self.assertEqual(z.melder.teksten, ["🟢 Nog actief. Afgelopen dag 10 nieuwe advertenties bekeken, 1 gemeld."])
+        self.assertEqual(z.melders["broer"].teksten, [])
+
+
 class Opmaak(unittest.TestCase):
+    def test_openbare_link_voor_mailwoningen(self):
+        from woningzoeker.telegram import openbare_link
+
+        w = Woning(bron="Pararius", id="1", url="https://www.pararius.nl/appartement-te-huur/amsterdam/abc123/kerkstraat",
+                   straat="Kerkstraat", prijs=2500)
+        self.assertEqual(openbare_link(w), w.url)  # gewone advertentielink: mag
+        w.url = "https://www.pararius.nl/appartement-te-huur/amsterdam/abc123/kerkstraat?utm=x&login=y"
+        self.assertTrue(openbare_link(w).startswith("https://www.pararius.nl/huurwoningen/amsterdam"))
+        f = Woning(bron="Funda", id="2", url="https://tracking.funda.nl/ls/click?upn=geheim", straat="Kerkstraat", prijs=2500)
+        self.assertIn("straat-kerkstraat", openbare_link(f))
+
     def test_bedrag_per_persoon_volgens_het_profiel(self):
         from woningzoeker.telegram import opmaak
 

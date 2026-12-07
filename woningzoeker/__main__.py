@@ -18,7 +18,8 @@ import os
 import re
 import sys
 import time
-from datetime import datetime, timedelta
+from collections import Counter
+from datetime import datetime, timedelta, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -30,7 +31,7 @@ from .locatie import Locatie, zelfde_straat
 from .model import Woning, _plat
 from .opslag import Opslag
 from .profielen import Profiel, laad_profielen
-from .telegram import BETAALD_REAGEREN, Telegram, euro, opmaak, opmaak_kort
+from .telegram import BETAALD_REAGEREN, Telegram, euro, openbare_link, opmaak, opmaak_kort
 from .web import Geweigerd, Web
 
 MAP = Path(__file__).resolve().parent.parent
@@ -76,6 +77,58 @@ def oordeel_elders(w: Woning, elders: tuple | None) -> str | None:
     return None
 
 log = logging.getLogger("woningzoeker")
+WEEKOVERZICHT = (6, 19)  # zondag vanaf 19:00 (Nederlandse tijd)
+
+
+def amsterdam_nu() -> datetime:
+    """Nederlandse tijd, ook op GitHub (die draait op UTC). Zomertijd: laatste zondag van maart t/m die van oktober."""
+    utc = datetime.now(timezone.utc)
+
+    def laatste_zondag(maand: int) -> datetime:
+        d = datetime(utc.year, maand, 31, 1, tzinfo=timezone.utc)
+        return d - timedelta(days=(d.weekday() + 1) % 7)
+
+    zomer = laatste_zondag(3) <= utc < laatste_zondag(10)
+    return (utc + timedelta(hours=2 if zomer else 1)).replace(tzinfo=None)
+
+
+def soort_reden(reden: str) -> str:
+    """Afwijzingsreden zonder details, om te tellen ('te duur (€2700 ...)' → 'te duur')."""
+    soort = re.split(r"[:(]", reden or "geen reden", maxsplit=1)[0].strip()
+    if soort.startswith(("wijk ", "buurt ")):
+        return "andere wijk/buurt"
+    if re.match(r"\d+ (slaap)?kamer", soort):
+        return "te weinig kamers"
+    if soort.startswith("al gemeld"):
+        return "al gemeld via een andere site"
+    return {"tekst": "uitgesloten in de tekst", "voorwaarden": "voorwaarden van de site/makelaar"}.get(soort, soort)
+
+
+def weekoverzicht(opslag: Opslag, profielen: list, fouten: dict, mislukt: dict, nu: datetime | None = None) -> str:
+    """Overzicht van de afgelopen week voor de hoofdgroep: per profiel wat er gemeld is en waarom de rest afviel."""
+    from html import escape
+
+    nu = nu or amsterdam_nu()
+    regels = [f"📊 <b>Weekoverzicht</b> ({nu - timedelta(days=7):%d-%m} t/m {nu:%d-%m})",
+              f"{f'{opslag.nieuw_gezien():,}'.replace(',', '.')} nieuwe advertenties bekeken."]
+    for p in profielen:
+        gemeld, redenen = opslag.week(p.sleutel)
+        naam = f"{p.naam} (jouw groep)" if p.hoofd else p.naam
+        regels += ["", f"<b>{escape(naam)}</b>: {len(gemeld)} gemeld"]
+        for titel, prijs, bron in gemeld[:10]:
+            regels.append(f"• {escape(titel or 'woning')}, {euro(prijs) if prijs else '?'} ({escape(bron or '')})")
+        if len(gemeld) > 10:
+            regels.append(f"• … en nog {len(gemeld) - 10}")
+        if redenen:
+            top = Counter(soort_reden(r) for r in redenen).most_common(4)
+            regels.append("Afgewezen vooral: " + " · ".join(f"{escape(s)} {n}" for s, n in top))
+        if mislukt.get(p.naam):
+            regels.append(f"⚠️ {mislukt[p.naam]} bericht(en) konden niet naar deze groep")
+    kapot = sorted(naam for naam, f in fouten.items() if isinstance(f, dict) and f.get("gemeld"))
+    if kapot:
+        regels += ["", "🔧 Werken nu niet: " + escape(", ".join(kapot))]
+    tekst = "\n".join(regels)
+    return tekst if len(tekst) <= 4000 else tekst[:3990] + "\n…"
 
 
 def laad_env():
@@ -207,12 +260,16 @@ class Zoeker:
                     kop = f"[{p.naam}]\n" if anderen else ""
                     print("\n" + kop + (opmaak_kort(w, p.cfg) if w.onzeker else opmaak(w, p.cfg)) + f"\n{w.url}")
                     continue
+                if not p.hoofd and w.bron in ALERTBRONNEN:
+                    w = copy.copy(w)
+                    w.url = openbare_link(w)  # de link uit jouw mail logt in op jouw account
                 try:
                     melder.woning(w, p.cfg)
                     self.opslag.markeer(w, True, "", p.sleutel)
                     teller["gemeld"][p.naam] = teller["gemeld"].get(p.naam, 0) + 1
                 except Exception as e:  # volgende scan opnieuw proberen
                     log.error("Melding aan %s mislukt voor %s: %s", p.naam, w.url, e)
+                    self._tel_mislukt(p.naam)
             if len(lijst) > limiet and melder:
                 try:
                     melder.tekst(f"… en nog {len(lijst) - limiet} passende woningen. Die volgen bij de volgende scan.")
@@ -223,6 +280,7 @@ class Zoeker:
             self._controleer_beleid()
             self.opslag.meta_bewaar("teller", teller)
             self._dagelijks(teller)
+            self._wekelijks()
         return sum(len(x) for x in matches.values())
 
     def _welkom(self):
@@ -341,23 +399,52 @@ class Zoeker:
         except Exception as e:  # de woning zelf is al gemeld, dit is een extraatje
             log.error("Melding gratis route mislukt voor %s: %s", w.url, e)
 
+    def _tel_mislukt(self, naam: str):
+        mislukt = self.opslag.meta_haal("mislukt", {})
+        mislukt[naam] = mislukt.get(naam, 0) + 1
+        self.opslag.meta_bewaar("mislukt", mislukt)
+
+    def _wekelijks(self, nu: datetime | None = None):
+        """Zondagavond: het weekoverzicht naar de hoofdgroep en een kort 'nog actief' naar de andere groepen."""
+        nu = nu or amsterdam_nu()
+        vorige = self.opslag.meta_haal("weekoverzicht")
+        if nu.weekday() != WEEKOVERZICHT[0] or nu.hour < WEEKOVERZICHT[1]:
+            return
+        if vorige and nu - datetime.fromisoformat(vorige) < timedelta(days=6):
+            return
+        self.opslag.meta_bewaar("weekoverzicht", nu.isoformat())  # ook als versturen mislukt: niet elke scan opnieuw
+        self.stuur_weekoverzicht(nu)
+
+    def stuur_weekoverzicht(self, nu: datetime | None = None):
+        tekst = weekoverzicht(self.opslag, self.profielen, self.opslag.meta_haal("fouten", {}),
+                              self.opslag.meta_haal("mislukt", {}), nu)
+        self._aan_beheerder(tekst)
+        nieuw = self.opslag.nieuw_gezien()
+        for p in self.profielen:
+            melder = None if p.hoofd else self._melder(p.sleutel)
+            if not melder:
+                continue
+            n = len(self.opslag.week(p.sleutel)[0])
+            try:
+                melder.tekst(f"🟢 Nog actief. Afgelopen week {f'{nieuw:,}'.replace(',', '.')} nieuwe advertenties "
+                             f"bekeken, {n} {'paste' if n == 1 else 'pasten'} bij jullie zoekprofiel.")
+            except Exception as e:
+                log.error("Weekbericht aan %s mislukt: %s", p.naam, e)
+        self.opslag.meta_bewaar("mislukt", {})
+
     def _dagelijks(self, teller: dict):
-        """Eén keer per dag: elk profiel laten weten dat hij nog draait, en het geheugen opruimen."""
+        """Eén keer per dag: de hoofdgroep laten weten dat hij nog draait, en het geheugen opruimen.
+        (De andere groepen krijgen dat één keer per week, zie _wekelijks.)"""
         vorige = self.opslag.meta_haal("laatste_update")
         if vorige is None:
             self.opslag.meta_bewaar("laatste_update", datetime.now().isoformat())
             return
         if datetime.now() - datetime.fromisoformat(vorige) < timedelta(hours=24):
             return
-        for p in self.profielen:
-            melder = self._melder(p.sleutel)
-            if not melder:
-                continue
-            try:
-                melder.tekst(f"🟢 Nog actief. Afgelopen dag {teller['bekeken']} nieuwe advertenties bekeken, "
-                             f"{teller['gemeld'].get(p.naam, 0)} gemeld.")
-            except Exception as e:
-                log.error("Dagbericht aan %s mislukt: %s", p.naam, e)
+        hoofd = self.profielen[0]
+        if self.melder:
+            self._aan_beheerder(f"🟢 Nog actief. Afgelopen dag {teller['bekeken']} nieuwe advertenties bekeken, "
+                                f"{teller['gemeld'].get(hoofd.naam, 0)} gemeld.")
         self.opslag.meta_bewaar("teller", {"bekeken": 0, "gemeld": {}})
         self.opslag.meta_bewaar("laatste_update", datetime.now().isoformat())
         self.opslag.opruimen()
@@ -513,8 +600,6 @@ class Zoeker:
 
 def rapport(opslag: Opslag | None = None):
     """Overzicht uit het geheugen, voor de evaluatie. Links uit e-mailalerts loggen in op het account: die niet tonen."""
-    from collections import Counter
-
     opslag = opslag or Opslag(MAP / "data" / "woningzoeker.db")
     gemeld = opslag.db.execute(
         "SELECT tijd, bron, COALESCE(titel, ''), prijs, url FROM gezien WHERE gemeld = 1 ORDER BY tijd"
@@ -525,8 +610,7 @@ def rapport(opslag: Opslag | None = None):
         print(f"MELDING\t{tijd[:16]}\t{bron}\t{titel}\t{prijs}\t{link}")
     redenen = Counter()
     for (reden,) in opslag.db.execute("SELECT COALESCE(reden, '') FROM gezien WHERE gemeld = 0"):
-        soort = re.split(r"[:(]", reden or "geen reden", maxsplit=1)[0].strip()
-        redenen["wijk/buurt" if soort.startswith(("wijk ", "buurt ")) else soort] += 1
+        redenen[soort_reden(reden)] += 1
     print("AFGEWEZEN:", sum(redenen.values()))
     for soort, n in redenen.most_common(25):
         print(f"REDEN\t{n}\t{soort}")
@@ -585,6 +669,7 @@ def main():
     p.add_argument("--test-makelaars", action="store_true", help="controleer makelaars.yaml")
     p.add_argument("--test-gmail", action="store_true", help="toon wat er uit de e-mailalerts gelezen wordt")
     p.add_argument("--rapport", action="store_true", help="overzicht van wat er gemeld en afgewezen is")
+    p.add_argument("--weekoverzicht", action="store_true", help="stuur het weekoverzicht nu naar je eigen groep")
     args = p.parse_args()
 
     if hasattr(sys.stdout, "reconfigure"):
@@ -618,6 +703,10 @@ def main():
                 return
             sys.exit("TELEGRAM_BOT_TOKEN en TELEGRAM_CHAT_ID ontbreken. Draai eerst: python setup_telegram.py")
         melder = Telegram(token, chat)
+    if args.weekoverzicht:
+        if not melder:
+            sys.exit("--weekoverzicht verstuurt naar Telegram en kan niet samen met --droog")
+        return Zoeker(cfg, melder, profielen, token).stuur_weekoverzicht()
     if args.test:
         melder.tekst("✅ De woningzoeker kan je berichten sturen.")
         print("Testbericht verstuurd.")

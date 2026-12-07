@@ -103,6 +103,20 @@ def funda_zoeken(w: Woning) -> str:
     return "https://www.funda.nl/zoeken/huur?selected_area=" + quote(json.dumps([f"amsterdam/straat-{_slug(straat)}"]))
 
 
+def openbare_link(w: Woning) -> str:
+    """Link naar een woning uit een e-mailalert die veilig in de groep van iemand anders kan.
+
+    De links in de alerts zijn doorstuurlinks van jouw eigen account (ze loggen je in). Alleen een gewone
+    advertentielink (zonder ?-deel) mag door; anders de zoekpagina op Pararius of Funda waar de woning tussen staat.
+    """
+    from .bronnen.gmail import PORTALEN
+
+    patroon = next((p for naam, p in PORTALEN.values() if naam == w.bron), None)
+    if patroon and patroon.search(w.url or "") and "?" not in w.url:
+        return w.url
+    return funda_zoeken(w) if w.bron == "Funda" and w.straat else pararius_zoeken(w)
+
+
 def knoppen_voor(w: Woning) -> dict:
     rij = [{"text": "👉 Bekijk advertentie", "url": w.url}]
     if w.adres:

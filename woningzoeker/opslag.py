@@ -190,6 +190,24 @@ class Opslag:
             self.db.execute("UPDATE meldingen SET herlezen = ? WHERE profiel = ? AND sleutel = ?", (stand, profiel, sleutel))
         self.db.commit()
 
+    def week(self, profiel: str | None, dagen: int = 7) -> tuple[list[tuple], list[str]]:
+        """Voor het weekoverzicht: ([(titel, prijs, bron)] van wat gemeld is, [redenen van afwijzing])."""
+        grens = (datetime.now() - timedelta(days=dagen)).isoformat()
+        if profiel is None:
+            rijen = self.db.execute("SELECT gemeld, COALESCE(titel, ''), prijs, bron, COALESCE(reden, '') FROM gezien "
+                                    "WHERE tijd > ? ORDER BY tijd", (grens,)).fetchall()
+        else:
+            rijen = self.db.execute(
+                "SELECT m.gemeld, COALESCE(g.titel, ''), g.prijs, g.bron, COALESCE(m.reden, '') FROM meldingen m "
+                "LEFT JOIN gezien g ON g.sleutel = m.sleutel WHERE m.profiel = ? AND m.tijd > ? ORDER BY m.tijd",
+                (profiel, grens),
+            ).fetchall()
+        return [(t, p, b) for g, t, p, b, _ in rijen if g], [r for g, *_, r in rijen if not g]
+
+    def nieuw_gezien(self, dagen: int = 7) -> int:
+        grens = (datetime.now() - timedelta(days=dagen)).isoformat()
+        return self.db.execute("SELECT COUNT(*) FROM gezien WHERE tijd > ?", (grens,)).fetchone()[0]
+
     def per_profiel(self) -> list[tuple[str, int, int]]:
         """(profiel, gemeld, beoordeeld) voor de andere profielen; voor het rapport."""
         return self.db.execute(

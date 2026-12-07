@@ -86,6 +86,23 @@ dat er meer zijn.
 6. Gemeubileerd: niet melden, of melden met een label? Tijdelijk contract ok?
 7. Huisdieren, of andere dingen die een advertentie kunnen uitsluiten?
 
+## Wat komt waar
+
+| | Jouw groep (hoofdprofiel) | Groep van een profiel |
+|---|---|---|
+| Woningen | die bij jouw eigen eisen passen | die bij hun eisen passen |
+| Correcties ("❌ toch niet geschikt"), gratis route | ja | ja |
+| "🟢 Nog actief" | elke dag | elke zondagavond, met het aantal woningen van die week |
+| 📊 Weekoverzicht per profiel | elke zondagavond | nee |
+| Storingen, gewijzigde voorwaarden, problemen met profielen | ja | nee |
+
+Het weekoverzicht laat per profiel zien wat er gemeld is (max. 10 per profiel), waarom de rest vooral afviel,
+of er berichten niet aankwamen, en welke sites op dat moment niet werken. Meteen een overzicht? Start in het tabblad
+Actions een scan met modus `weekoverzicht`.
+
+Woningen uit jouw Pararius- en Funda-mails hebben links die op jouw account inloggen. In de groep van een ander
+profiel staat daarom een gewone advertentielink, of de zoekpagina op Pararius of Funda waar de woning tussen staat.
+
 ## Privacy
 
 - Wat in het logboek van GitHub staat, is openbaar. Daarom staan daar alleen de bijnaam en de gemelde woningen van

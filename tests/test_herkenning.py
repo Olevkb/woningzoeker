@@ -717,7 +717,7 @@ class Rapport(unittest.TestCase):
         tekst = uit.getvalue()
         self.assertNotIn("geheim", tekst)
         self.assertIn("https://hausing.com/for-rent/x", tekst)
-        self.assertIn("REDEN\t1\ttekst", tekst)
+        self.assertIn("REDEN\t1\tuitgesloten in de tekst", tekst)
 
     def test_dekking(self):
         import tempfile

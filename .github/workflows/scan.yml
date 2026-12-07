@@ -16,6 +16,7 @@ on:
           - droog           # scannen, matches alleen in het logboek tonen
           - test-makelaars  # controleren of elke makelaar nog werkt
           - rapport         # overzicht uit het geheugen: wat is er gemeld en waarom viel de rest af
+          - weekoverzicht   # het weekoverzicht per profiel nu naar je eigen groep sturen (komt anders zondagavond)
 
 concurrency:
   group: woningzoeker

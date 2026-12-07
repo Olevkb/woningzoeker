@@ -71,6 +71,7 @@ GitHubs eigen planner startte bij deze repository geen scans. Daarom geeft cron-
 | `python -m woningzoeker --test` | testbericht naar je telefoon |
 | `python -m woningzoeker --test-makelaars` | controleren of elke makelaar nog werkt |
 | `python -m woningzoeker --test-gmail` | tonen wat er uit je e-mailalerts gelezen wordt |
+| `python -m woningzoeker --weekoverzicht` | het weekoverzicht per profiel nu naar je eigen groep (anders zondagavond) |
 | `python -m unittest -v` | alle tests draaien |
 
 De scans op GitHub bekijk je in het tabblad **Actions** van je repository. Daar kun je ook handmatig een scan starten (*Run workflow*).
