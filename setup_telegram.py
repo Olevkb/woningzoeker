@@ -122,7 +122,8 @@ def profielen_naar_github():
         sys.exit(f"profielen.yaml klopt niet: {e}")
     for p in profielen:
         print(f"  {p.naam:12} {'(hoofdprofiel) ' if p.hoofd else ''}eisen: {p.cfg.get('eisen') or 'zoals config.yaml'}")
-    if subprocess.run([GH, "secret", "set", "PROFIELEN"], input=tekst, text=True, cwd=MAP).returncode != 0:
+    # als UTF-8-bytes: met text=True gebruikt Windows cp1252, en dan weigert GitHub de secret ('Chassébuurt', 7 dec)
+    if subprocess.run([GH, "secret", "set", "PROFIELEN"], input=tekst.encode("utf-8"), cwd=MAP).returncode != 0:
         sys.exit("Doorgeven aan GitHub is niet gelukt. Is 'gh' ingelogd? Probeer: gh auth status")
     print("Doorgegeven aan GitHub. De volgende scan gebruikt deze profielen.")
 
