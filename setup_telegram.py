@@ -2,7 +2,7 @@
 
     python setup_telegram.py           bot aanmaken en aan je eigen chat koppelen
     python setup_telegram.py --groep   meldingen voortaan naar een groep sturen (bot moet al in de groep zitten)
-    python setup_telegram.py --profiel NAAM
+    python setup_telegram.py --profiel NAAM ["groepsnaam"]
                                        een groep koppelen aan een (nieuw) profiel in profielen.yaml, en de profielen
                                        doorgeven aan GitHub; jouw eigen groep blijft zoals hij is
     python setup_telegram.py --profielen
@@ -43,22 +43,37 @@ def lees_env() -> dict:
     return dict(r.split("=", 1) for r in regels if "=" in r and not r.lstrip().startswith("#"))
 
 
-def groep(koppel=None):
-    """Zoekt de groep waar de bot in zit en stuurt de meldingen voortaan daarheen (ook op GitHub)."""
+def groep(koppel=None, overslaan=(), titel: str = ""):
+    """Zoekt de groep waar de bot in zit en stuurt de meldingen voortaan daarheen (ook op GitHub).
+
+    overslaan: groepen die al gekoppeld zijn (bv. de hoofdgroep); titel: alleen groepen met dit in hun naam.
+    """
     koppel = koppel or koppel_groep
+    overslaan = {str(x) for x in overslaan if x}
     token = lees_env().get("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
         sys.exit("Er staat nog geen bot in .env. Draai eerst: python setup_telegram.py")
     naam = api(token, "getMe")["result"]["username"]
     print(f"Zorg dat @{naam} in de groep zit en stuur daar dit bericht:  /start@{naam}")
     print("Ik wacht maximaal 3 minuten...")
-    eind = time.time() + 180
+    eind, offset = time.time() + 180, None
     while time.time() < eind:
-        for update in api(token, "getUpdates", timeout=20, allowed_updates='["message","my_chat_member"]').get("result", []):
+        gevonden = {}
+        updates = api(token, "getUpdates", timeout=20, offset=offset, allowed_updates='["message","my_chat_member"]').get("result", [])
+        if updates:  # verwerkt: de volgende keer wachten op nieuwe, in plaats van steeds dezelfde opnieuw te krijgen
+            offset = max(u["update_id"] for u in updates) + 1
+        for update in updates:
             for soort in ("message", "my_chat_member"):
                 chat = (update.get(soort) or {}).get("chat") or {}
-                if chat.get("type") in ("group", "supergroup"):
-                    return koppel(token, chat)
+                if (chat.get("type") in ("group", "supergroup") and str(chat["id"]) not in overslaan
+                        and titel.lower() in (chat.get("title") or "").lower()):
+                    gevonden[chat["id"]] = chat
+        if len(gevonden) > 1:
+            namen = ", ".join(f"'{c.get('title', '')}'" for c in gevonden.values())
+            sys.exit(f"Meerdere groepen gevonden: {namen}. Zet de naam van de juiste groep erachter, "
+                     f'bv.: python setup_telegram.py --profiel broer "{next(iter(gevonden.values())).get("title", "")}"')
+        if gevonden:
+            return koppel(token, next(iter(gevonden.values())))
     sys.exit("Geen groep gevonden. Zit de bot in de groep en heb je /start@" + naam + " gestuurd? Probeer het opnieuw.")
 
 
@@ -104,9 +119,13 @@ def profielen_naar_github():
     print("Doorgegeven aan GitHub. De volgende scan gebruikt deze profielen.")
 
 
-def profiel(naam: str):
-    """Koppelt een groep aan profiel 'naam' (maakt het aan als het nog niet bestaat) en geeft alles door aan GitHub."""
+def profiel(naam: str, titel: str = ""):
+    """Koppelt een groep aan profiel 'naam' (maakt het aan als het nog niet bestaat) en geeft alles door aan GitHub.
+
+    De hoofdgroep en groepen van andere profielen worden nooit gekozen, ook al heeft de bot daar berichten.
+    """
     lijst = lees_profielen()
+    al_gekoppeld = [lees_env().get("TELEGRAM_CHAT_ID", "").strip()] + [p.get("chat_id") for p in lijst]
     if lijst[0].get("naam") == naam:
         sys.exit(f"{naam} is het hoofdprofiel; die groep koppel je met: python setup_telegram.py --groep")
 
@@ -129,7 +148,7 @@ def profiel(naam: str):
             print("Het profiel staat nog uit (actief: false) tot de eisen erin staan.")
         profielen_naar_github()
 
-    groep(koppel)
+    groep(koppel, overslaan=al_gekoppeld, titel=titel)
 
 
 def main():
@@ -166,7 +185,8 @@ if __name__ == "__main__":
         i = sys.argv.index("--profiel")
         if i + 1 >= len(sys.argv):
             sys.exit("Geef de naam van het profiel, bv.: python setup_telegram.py --profiel broer")
-        profiel(sys.argv[i + 1])
+        titel = sys.argv[i + 2] if i + 2 < len(sys.argv) and not sys.argv[i + 2].startswith("--") else ""
+        profiel(sys.argv[i + 1], titel)
     elif "--profielen" in sys.argv:
         profielen_naar_github()
     else:

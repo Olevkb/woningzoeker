@@ -18,24 +18,21 @@ Is `PROFIELEN` niet te lezen (bv. een tikfout), dan draait alleen het hoofdprofi
 
 ## Een profiel toevoegen
 
-1. Maak in Telegram een groep met de persoon (of de mensen) en voeg de bot toe.
-2. Draai in de map van de woningzoeker op je laptop:
+Afgesproken werkwijze (7 december): profielen maken we samen met Claude, omdat wensen vaak niet precies op wijken
+vallen ("De Pijp, maar niet ten zuiden van de Ceintuurbaan").
 
-   ```powershell
-   python setup_telegram.py --profiel broer
-   ```
+1. **Jij:** maak in Telegram een groep met de persoon (of de mensen) en voeg de bot toe.
+2. **Jij:** stuur Claude de antwoorden op de vragenlijst hieronder, in je eigen woorden.
+3. **Claude:** koppelt de groep (`python setup_telegram.py --profiel broer`, in de map van de woningzoeker op je
+   laptop), zet de wensen om in een profiel met de officiële wijk- en buurtnamen, kijkt met een droge run wat het
+   profiel de afgelopen dagen gekregen zou hebben, en zet het aan met `python setup_telegram.py --profielen`.
+4. Bij de volgende scan krijgt de groep een welkomstbericht en de passende woningen die de zoeker de afgelopen
+   48 uur al zag (maximaal 60 advertenties per scan, dus het kan een paar scans duren). Daarna alleen nieuwe.
+5. **Jij:** zet voor de nieuwe zoekopdracht ook alerts aan op Pararius en Funda, op hetzelfde Gmail-adres. De
+   bestaande alerts zijn op jouw eigen zoekopdracht afgestemd; zonder eigen alerts mist het profiel de mailwoningen.
 
-   en stuur in de nieuwe groep `/start@<naam van de bot>`. Het profiel komt in `profielen.yaml`, met de groep erbij,
-   maar staat nog uit (`actief: false`).
-3. Zet de eisen erin (zie hieronder; dit kan Claude ook doen aan de hand van de antwoorden op de vragenlijst),
-   haal `actief: false` weg en geef het door:
-
-   ```powershell
-   python setup_telegram.py --profielen
-   ```
-
-Bij de volgende scan krijgt de groep een welkomstbericht en de passende woningen die de zoeker de afgelopen 48 uur al
-zag (maximaal 60 advertenties per scan, dus het kan een paar scans duren). Daarna alleen nog nieuwe woningen.
+Bij het koppelen worden de hoofdgroep en de groepen van andere profielen overgeslagen. Zijn er twee nieuwe groepen,
+zet dan de naam van de groep erachter: `python setup_telegram.py --profiel broer "Huis broer"`.
 
 ## Wat er in een profiel staat
 
