@@ -575,6 +575,40 @@ class ZelfdeWoning(unittest.TestCase):
         z._meld_gratis_route(kamernet, reden)
         self.assertEqual(Melder.verstuurd, [])
 
+    def test_advertentie_niet_te_lezen_zonder_prijs_geeft_geen_oordeel(self):
+        """Geen prijs in de lijst en de pagina lukt even niet: niet 'geen prijs' bewaren, de volgende scan opnieuw."""
+        import yaml
+        from pathlib import Path
+
+        from woningzoeker.__main__ import Zoeker
+        from woningzoeker.filters import Filter
+        from woningzoeker.model import Woning
+
+        cfg = yaml.safe_load((Path(__file__).resolve().parent.parent / "config.yaml").read_text(encoding="utf-8"))
+
+        class Locatie:
+            def bepaal(self, w):
+                return ["Rijnbuurt"], "Rijnbuurt"
+
+        class Stuk:
+            def details(self, web, w):
+                raise ConnectionError("time-out")
+
+        class Leeg:
+            def details(self, web, w):
+                pass  # pagina gelezen, maar er staat geen huurprijs op (bv. een koopwoning)
+
+        z = Zoeker.__new__(Zoeker)
+        z.cfg, z.opslag, z.locatie, z.melder, z.web, z._bronnen = cfg, self.opslag, Locatie(), None, None, {}
+
+        def nieuw():
+            return Woning(bron="Homecrew", id="m", url="https://homecrew.nl/m", straat="Rijnstraat", huisnummer="230",
+                          plaats="Amsterdam")
+
+        self.assertEqual(z._beoordeel_profielen(nieuw(), Stuk(), {None: Filter(cfg)}, False), {})
+        self.assertEqual(z._beoordeel(nieuw(), Stuk(), Filter(cfg), False), "advertentie niet te lezen")
+        self.assertEqual(z._beoordeel(nieuw(), Leeg(), Filter(cfg), False), "geen prijs")
+
 
 
 class Kamernet(unittest.TestCase):

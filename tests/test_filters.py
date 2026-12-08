@@ -439,6 +439,32 @@ class Elders(unittest.TestCase):
             self.assertEqual(opslag.opnieuw_bekijken(w), (False, None))  # duurder: niet opnieuw
             opslag.db.close()
 
+    def test_zonder_prijs_niet_elke_scan_opnieuw(self):
+        """Homecrew, Marnixstraat 50 (koop, €550.000): werd tot 8 december elke scan opnieuw gelezen."""
+        with tempfile.TemporaryDirectory() as tmp:
+            opslag = Opslag(Path(tmp) / "t.db")
+            w = woning(bron="Homecrew", id="marnix", straat="Marnixstraat", prijs=None)
+            opslag.markeer(w, False, "geen prijs")
+            self.assertEqual(opslag.opnieuw_bekijken(w), (False, None))  # de volgende scan: niet opnieuw
+            w.prijs = 1950
+            self.assertEqual(opslag.opnieuw_bekijken(w), (True, None))  # er staat nu een prijs bij: wel
+            w.prijs = None
+            opslag.db.execute("UPDATE gezien SET tijd = ?", ((datetime.now() - timedelta(hours=25)).isoformat(),))
+            self.assertEqual(opslag.opnieuw_bekijken(w), (True, None))  # een dag later: nog één keer kijken
+            opslag.markeer(w, False, "geen prijs")
+            self.assertEqual(opslag.opnieuw_bekijken(w), (False, None))  # en dan weer een dag niet
+            opslag.db.close()
+
+    def test_al_gemeld_aan_profiel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            opslag = Opslag(Path(tmp) / "t.db")
+            w = woning(bron="Hoen", id="arent", straat="Arent Janszoon Ernststraat", prijs=2100)
+            opslag.markeer(w, True, "", "broer")
+            opslag.markeer(w, False, "te duur", "vriend")
+            self.assertEqual(opslag.beoordeeld_door(w.sleutel), {"broer", "vriend"})
+            self.assertEqual(opslag.beoordeeld_door(w.sleutel, alleen_gemeld=True), {"broer"})
+            opslag.db.close()
+
     def test_alert_neemt_afwijzing_van_elders_over(self):
         """Stadionweg, 2 november: Pararius zei '5 kamers', Rentola wist dat het 3 slaapkamers waren (te duur)."""
         from woningzoeker.__main__ import oordeel_elders

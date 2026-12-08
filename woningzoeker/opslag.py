@@ -11,6 +11,8 @@ from pathlib import Path
 
 from .model import Woning
 
+ZONDER_PRIJS_OPNIEUW_UREN = 24  # advertentie zonder huurprijs: zo vaak opnieuw bekijken (misschien staat er dan een prijs)
+
 
 class Opslag:
     def __init__(self, pad: Path):
@@ -63,19 +65,24 @@ class Opslag:
 
     def opnieuw_bekijken(self, w: Woning) -> tuple[bool, int | None]:
         """(moet bekeken worden, vorige prijs). Nieuw → ja; prijs omlaag → ja, met de oude prijs erbij."""
-        rij = self.db.execute("SELECT gemeld, prijs FROM gezien WHERE sleutel = ?", (w.sleutel,)).fetchone()
+        rij = self.db.execute("SELECT gemeld, prijs, tijd FROM gezien WHERE sleutel = ?", (w.sleutel,)).fetchone()
         if rij is None:
             return True, None
-        gemeld, vorige = rij
-        if vorige is None:  # opgeslagen voordat prijzen bewaard werden: eenmalig opnieuw, tenzij al gemeld
-            return not gemeld, None
+        gemeld, vorige, tijd = rij
+        if vorige is None:
+            # zonder huurprijs bewaard: een koopwoning, 'prijs op aanvraag', of van vóór de prijzen bewaard werden.
+            # Opnieuw als er nu een prijs bij staat, en anders hooguit één keer per dag (er kan later een prijs op de
+            # advertentie komen). Werd elke scan opnieuw gelezen: Homecrew, Marnixstraat 50, koop €550.000 (dec 2026).
+            oud = datetime.now() - datetime.fromisoformat(tijd) >= timedelta(hours=ZONDER_PRIJS_OPNIEUW_UREN)
+            return not gemeld and (bool(w.prijs) or oud), None
         if w.prijs and w.prijs < vorige:
             return True, vorige
         return False, None
 
-    def beoordeeld_door(self, sleutel: str) -> set[str]:
-        """De (andere) profielen die al een oordeel over deze advertentie hebben."""
-        return {r[0] for r in self.db.execute("SELECT profiel FROM meldingen WHERE sleutel = ?", (sleutel,))}
+    def beoordeeld_door(self, sleutel: str, alleen_gemeld: bool = False) -> set[str]:
+        """De (andere) profielen die al een oordeel over deze advertentie hebben (of: die hem al gemeld kregen)."""
+        extra = " AND gemeld = 1" if alleen_gemeld else ""
+        return {r[0] for r in self.db.execute(f"SELECT profiel FROM meldingen WHERE sleutel = ?{extra}", (sleutel,))}
 
     def recent(self, sleutel: str, uren: int) -> bool:
         """Is deze advertentie minder dan zoveel uur geleden voor het eerst gezien?"""

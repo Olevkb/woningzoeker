@@ -217,7 +217,13 @@ class Zoeker:
                 bekijken, vorige_prijs = self.opslag.opnieuw_bekijken(w)
                 wie = [None] if bekijken else []
                 if anderen:
-                    gedaan = set() if vorige_prijs else self.opslag.beoordeeld_door(w.sleutel)
+                    if vorige_prijs:  # prijs omlaag: voor iedereen opnieuw
+                        gedaan = set()
+                    elif bekijken and self.opslag.is_gezien(w.sleutel):
+                        # stond er zonder prijs (zie Opslag.opnieuw_bekijken): opnieuw voor wie hem nog niet kreeg
+                        gedaan = self.opslag.beoordeeld_door(w.sleutel, alleen_gemeld=True)
+                    else:
+                        gedaan = self.opslag.beoordeeld_door(w.sleutel)
                     rest = [n for n in anderen if n not in gedaan]
                     if rest and not bekijken:
                         if inhalen > 0 and self.opslag.recent(w.sleutel, s["eerste_scan_max_uren"]):
@@ -483,7 +489,10 @@ class Zoeker:
 
     def _beoordeel(self, w: Woning, bron: Bron, filt: Filter, eerste: bool) -> str | None:
         """Eén profiel (het hoofdprofiel). De uitkomst (labels, wijk, ...) komt in w zelf."""
-        reden, k = self._beoordeel_profielen(w, bron, {None: filt}, eerste)[None]
+        uitslag = self._beoordeel_profielen(w, bron, {None: filt}, eerste)
+        if None not in uitslag:
+            return "advertentie niet te lezen"  # geen oordeel: de volgende scan probeert het opnieuw
+        reden, k = uitslag[None]
         vars(w).update(vars(k))
         return reden
 
@@ -524,6 +533,10 @@ class Zoeker:
             bron.details(self.web, w)
         except Exception as e:
             log.debug("Details %s mislukt: %s", w.url, e)
+            if w.prijs is None:
+                # zonder prijs is er nog niets te beoordelen: geen oordeel, dan probeert de volgende scan het opnieuw
+                # (anders 'geen prijs', en zo'n advertentie wordt maar één keer per dag opnieuw bekeken)
+                return uit
         if not (nog := zeef(nog, lambda f, k, p: f.basis(k))):
             return uit
         wijken, buurt = self.locatie.bepaal(w)
