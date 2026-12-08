@@ -33,9 +33,24 @@ vallen ("De Pijp, maar niet ten zuiden van de Ceintuurbaan").
    48 uur al zag (maximaal 60 advertenties per scan, dus het kan een paar scans duren). Daarna alleen nieuwe.
 5. **Jij:** zet voor de nieuwe zoekopdracht ook alerts aan op Pararius en Funda, op hetzelfde Gmail-adres. De
    bestaande alerts zijn op jouw eigen zoekopdracht afgestemd; zonder eigen alerts mist het profiel de mailwoningen.
+   Claude maakt de links, verdeeld over zones (zie de limieten hieronder).
 
 Bij het koppelen worden de hoofdgroep en de groepen van andere profielen overgeslagen. Zijn er twee nieuwe groepen,
 zet dan de naam van de groep erachter: `python setup_telegram.py --profiel broer "Huis broer"`.
+
+**Limieten van de mailalerts** (gezien op 8 december 2026):
+
+- Een Pararius-mail toont **maximaal 5 woningen**, een Funda-mail **maximaal 10**. De rest staat alleen achter
+  "Bekijk alle woningen", en die ziet de zoeker niet. Daarom wordt een groot gebied opgesplitst in zones: bij Pararius
+  één stadsdeel of wijk per zoekopdracht, bij Funda een lijst buurten per zoekopdracht. Een woning die in meer mails
+  staat, wordt één keer gemeld; woningen buiten het gebied van een profiel filtert de zoeker zelf weg.
+- Funda bewaart **maximaal 5 zoekopdrachten per account**. Meer nodig? Maak een extra Funda-account aan op een
+  plus-adres van hetzelfde Gmail, bijvoorbeeld `jouwnaam+broer@gmail.com`. Die mails komen in dezelfde inbox, en de
+  zoeker haalt mails op afzender op, niet op ontvanger. Of Funda meerdere accounts goedvindt: voor eigen rekening.
+- De eerste mail na het aanmaken bevat vaak alles wat er al online staat. Kijk daarna een paar dagen naar de
+  onderwerpregels: blijven de aantallen ruim onder de 5 (Pararius) of 10 (Funda), dan kunnen zones samen en heb je
+  plekken over.
+- Zoekopdrachten van het ene profiel leveren ook woningen op voor de andere profielen, als die bij hun eisen passen.
 
 ## Wat er in een profiel staat
 
