@@ -52,6 +52,14 @@ zet dan de naam van de groep erachter: `python setup_telegram.py --profiel broer
   plekken over.
 - Zoekopdrachten van het ene profiel leveren ook woningen op voor de andere profielen, als die bij hun eisen passen.
 
+**Gedeelde zoekopdrachten** (sinds 9 december 2026, bij drie profielen): de zoekopdrachten horen niet meer bij één
+profiel, maar bij een gebied. Bij Funda zijn er 5 zones (Centrum; Oud-Zuid; De Pijp, Rivierenbuurt, Zuidas en
+Buitenveldert; West; Oost) die samen de buurten van alle profielen dekken. De prijsgrens per zone is het hoogste budget
+(incl. servicekosten) van de profielen die daar zoeken. Komt er een profiel bij, dan kijkt Claude of zijn buurten en
+budget al gedekt zijn, en past anders de zone of de prijsgrens aan. Nadeel: in een zone met een hoge grens staan ook
+woningen die voor een profiel met een kleiner budget te duur zijn, en die nemen plekken in de mail in. Raken de
+Funda-mails vaak vol (10), dan een zone splitsen en een andere samenvoegen.
+
 ## Wat er in een profiel staat
 
 Alles is optioneel behalve `naam` (en `chat_id`, behalve bij het hoofdprofiel). Wat er niet staat, komt uit
