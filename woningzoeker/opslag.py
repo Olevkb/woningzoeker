@@ -55,6 +55,9 @@ class Opslag:
             if kolom not in kolommen:
                 self.db.execute(f"ALTER TABLE gezien ADD COLUMN {kolom} {soort}")
         self.db.execute("CREATE INDEX IF NOT EXISTS gezien_adres ON gezien(adres)")
+        # links uit de mailalerts loggen in op jouw account: niet bewaren (rijen van vóór 9 dec 2026 leegmaken)
+        self.db.execute("UPDATE gezien SET url = '' WHERE bron IN ('Pararius', 'Funda', 'Huurwoningen.nl') "
+                        "AND (url LIKE '%/ls/click%' OR url LIKE '%links.funda.nl%' OR url LIKE '%?%')")
         self.db.commit()
 
     def is_leeg(self) -> bool:

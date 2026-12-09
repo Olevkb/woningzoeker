@@ -266,9 +266,9 @@ class Zoeker:
                     kop = f"[{p.naam}]\n" if anderen else ""
                     print("\n" + kop + (opmaak_kort(w, p.cfg) if w.onzeker else opmaak(w, p.cfg)) + f"\n{w.url}")
                     continue
-                if not p.hoofd and w.bron in ALERTBRONNEN:
+                if w.bron in ALERTBRONNEN:  # ook in jouw groep: daar zitten ook anderen in
                     w = copy.copy(w)
-                    w.url = openbare_link(w)  # de link uit jouw mail logt in op jouw account
+                    w.url = openbare_link(w)  # nooit een link uit jouw mail: die logt in op jouw account
                 try:
                     melder.woning(w, p.cfg)
                     self.opslag.markeer(w, True, "", p.sleutel)
@@ -399,7 +399,7 @@ class Zoeker:
         elders = self.opslag.elders(w, self.cfg["scan"].get("dubbel_dagen", 14), profiel)
         if not elders or not elders[1] or elders[0] not in BETAALD_REAGEREN:
             return
-        w.gratis_bij = (w.bron, w.url)
+        w.gratis_bij = (w.bron, openbare_link(w) if w.bron in ALERTBRONNEN else w.url)  # nooit een link uit jouw mail
         try:
             melder.gratis_route(w)
         except Exception as e:  # de woning zelf is al gemeld, dit is een extraatje
@@ -558,6 +558,12 @@ class Zoeker:
         gratis_bij = None
         if w.bron in BETAALD_REAGEREN:
             gratis_bij = self.opslag.gratis_bij(w, dagen, tuple(BETAALD_REAGEREN))
+            if gratis_bij and gratis_bij[0] in ALERTBRONNEN:
+                # dezelfde woning uit jouw mail: niet die link (logt in op jouw account; zo reageerde je broer op
+                # 9 dec 2026 vanuit jouw account), maar de gewone advertentielink of de zoekpagina waar hij tussen staat
+                uit_mail = copy.copy(w)
+                uit_mail.bron, uit_mail.url = gratis_bij
+                gratis_bij = (gratis_bij[0], openbare_link(uit_mail))
         # 4. per profiel het eindoordeel, op een verse kopie (met de tekst die er nu bij is)
         for p, filt in nog.items():
             k = kopie()

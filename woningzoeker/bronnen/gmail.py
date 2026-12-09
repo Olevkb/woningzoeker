@@ -9,6 +9,7 @@ import imaplib
 import logging
 import os
 import re
+import unicodedata
 from email.policy import default
 from bs4 import BeautifulSoup
 
@@ -91,8 +92,9 @@ class Gmail(Bron):
         for kaart, a in kaarten.values():
             tekst = kaart.get_text(" ", strip=True)
             titel = a.get_text(" ", strip=True)
-            # alerts gebruiken doorstuurlinks (die scripts weigeren); in je browser leiden ze gewoon naar de advertentie
-            link = a["href"].split("?")[0] if patroon.search(a["href"]) else a["href"]
+            # de alerts gebruiken doorstuurlinks die op jouw account inloggen: nooit bewaren of doorsturen (9 dec 2026:
+            # je broer reageerde zo vanuit jouw account). Een gewone advertentielink (zonder ?-deel) mag wel.
+            link = a["href"].split("?")[0] if patroon.search(a["href"]) else ""
             w = Woning(bron=naam, id="", url=link, geplaatst=ontvangen, foto=_foto(kaart))
             t.vul_aan(w, tekst)
             if w.prijs is None:
@@ -110,6 +112,7 @@ class Gmail(Bron):
             if not w.straat and straat:
                 w.straat, w.huisnummer = straat, nr
             w.postcode = w.postcode or pc
+            w.url = w.url or gewone_link(naam, w.foto, w.straat)  # leeg = later de zoekpagina waar hij tussen staat
             w.hints = [x for x in (f"{w.straat} {w.huisnummer}".strip(), tekst[:200]) if x]
             if re.search(r"\bAmsterdam\b", tekst, re.I):
                 w.plaats = "Amsterdam"
@@ -119,6 +122,22 @@ class Gmail(Bron):
             w.id = f"{re.sub(r'[^a-z0-9]', '', w.straat.lower())}-{w.huisnummer}-{w.postcode}-{w.prijs}"
             uit.append(w)
         return ontdubbel(uit)
+
+
+_PARARIUS_FOTO = re.compile(r"casco-media[^/]*/listings/api/media/([0-9a-f]{8})-[0-9a-f]{4}-")
+
+
+def gewone_link(portaal: str, foto: str, straat: str) -> str:
+    """Advertentielink zonder inloggen, gemaakt uit wat de mail laat zien; leeg als dat niet kan.
+
+    Pararius: het nummer van de advertentie zijn de eerste 8 tekens van het foto-adres (getest 9 dec 2026 op
+    Tweede Sweelinckstraat en Tolstraat; soort en straat in de link mogen afwijken, Pararius stuurt door).
+    Funda: de foto's hebben een eigen nummer, dus daar geen link.
+    """
+    if portaal == "Pararius" and (m := _PARARIUS_FOTO.search(foto or "")):
+        straat = re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFD", straat or "").encode("ascii", "ignore").decode().lower())
+        return f"https://www.pararius.nl/appartement-te-huur/amsterdam/{m[1]}/{straat.strip('-') or 'woning'}"
+    return ""
 
 
 _GEEN_ADRES = re.compile(r"bekijk|alle woningen|view all|meer woningen|more (homes|properties)", re.I)

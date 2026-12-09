@@ -191,10 +191,11 @@ class Scan(unittest.TestCase):
         self.z._bronnen = {}
         self.scan(Mail())
         hoofd, broer = self.z.melder, self.z.melders["broer"]
-        self.assertIn("https://www.pararius.nl/redirect?token=geheim", hoofd.links)  # jouw eigen groep: zoals altijd
+        # sinds 9 dec 2026 ook niet in jouw eigen groep: daar zitten ook anderen in, die dan vanuit jouw account reageren
         self.assertIn("M", broer.woningen)
-        self.assertFalse(any("token" in x for x in broer.links))
-        self.assertTrue(any(x.startswith("https://www.pararius.nl/huurwoningen/amsterdam") for x in broer.links))
+        for groep in (hoofd, broer):
+            self.assertFalse(any("token" in x for x in groep.links))
+            self.assertTrue(any(x.startswith("https://www.pararius.nl/huurwoningen/amsterdam") for x in groep.links))
 
     def test_weekoverzicht_en_weekbericht(self):
         from woningzoeker.__main__ import weekoverzicht

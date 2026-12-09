@@ -127,8 +127,10 @@ Het weekoverzicht laat per profiel zien wat er gemeld is (max. 10 per profiel), 
 of er berichten niet aankwamen, en welke sites op dat moment niet werken. Meteen een overzicht? Start in het tabblad
 Actions een scan met modus `weekoverzicht`.
 
-Woningen uit jouw Pararius- en Funda-mails hebben links die op jouw account inloggen. In de groep van een ander
-profiel staat daarom een gewone advertentielink, of de zoekpagina op Pararius of Funda waar de woning tussen staat.
+De links in jouw Pararius- en Funda-mails loggen in op jouw account. Die worden nergens bewaard of verstuurd, ook
+niet naar jouw eigen groep (op 9 december reageerde iemand zo per ongeluk vanuit jouw account). Bij Pararius maakt de
+zoeker er een gewone advertentielink van (het nummer staat in het foto-adres); bij Funda kan dat niet, daar staat de
+zoekpagina van die straat op Funda. Wie wil reageren, logt op de site met zijn eigen account in.
 
 ## Privacy
 

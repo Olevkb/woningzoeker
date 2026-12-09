@@ -323,7 +323,8 @@ class EmailAlert(unittest.TestCase):
         self.assertEqual([w.straat for w in woningen], ["Vespuccistraat", "Kanaalstraat"])  # geen reclame, geen knoppen
         w = woningen[0]
         self.assertEqual((w.prijs, w.m2, w.kamers, w.postcode, w.plaats), (2050, 61, 3, "1057CM", "Amsterdam"))
-        self.assertEqual(w.url, "https://url2220.pararius.nl/ls/click?upn=u001.test1")
+        self.assertEqual(w.url, "")  # doorstuurlink logt in op jouw account: niet bewaren (en dit foto-adres heeft geen nummer)
+        self.assertNotIn("ls/click", str(vars(w)))
         self.assertEqual(w.foto, "https://casco.pararius.nl/1.jpg")
         self.assertEqual(w.id, "vespuccistraat--1057CM-2050")  # vast, ook als dezelfde woning later met een andere link komt
 
@@ -351,6 +352,31 @@ class EmailAlert(unittest.TestCase):
         self.assertEqual((a.straat, a.postcode, a.prijs, a.m2, a.kamers), ("Reyer Anslostraat", "1054KV", 2450, 54, 3))
         self.assertEqual(a.foto, "https://cloud.funda.nl/tiara-media/aaa/1")  # eigen foto, niet het logo
         self.assertEqual(b.foto, "https://cloud.funda.nl/tiara-media/bbb/2")
+        self.assertEqual(a.url, "")  # doorstuurlink logt in op jouw account: niet bewaren; later de zoekpagina
+        self.assertNotIn("links.funda.nl", str(vars(a)) + str(vars(b)))
+
+    def test_pararius_gewone_link_uit_foto(self):
+        """9 dec 2026: je broer reageerde via een link uit jouw mail vanuit jouw account. Het nummer van de
+        advertentie staat in het foto-adres; daarmee een gewone link (getest op Tweede Sweelinckstraat en Tolstraat)."""
+        foto = ("https://casco-media-prod.global.ssl.fastly.net/listings/api/media/0724c58e-b8b4-5595-9736-cdac7aaaa4c7/"
+                "9e65c3ea-1d8a-548f-b9e9-7b97bb72eb6b?width=600")
+        link = "https://url2220.pararius.nl/ls/click?upn=u001.geheim"
+        html = f"""<table class="listing-card"><tr><td><table class="listing-card__inner">
+              <tr class="listing-card-image"><td height="180" style="background-image:url('{foto}')">
+                <a href="{link}"><span></span></a></td></tr>
+              <tr class="listing-card-content"><td><div>
+                <a href="{link}"><span><strong>Tweede Sweelinckstraat</strong></span></a><br>
+                <span class="listing-card-content-address">1073EG Amsterdam (Nieuwe Pijp)</span><br>
+                <strong>€ 3.250 per maand</strong><br> 80 m² · 3 kamers</div></td></tr></table></td></tr></table>"""
+        bericht = EmailMessage()
+        bericht["From"] = "Pararius <noreply@pararius.nl>"
+        bericht["Date"] = format_datetime(datetime.now(timezone.utc))
+        bericht.set_content("zie html")
+        bericht.add_alternative(html, subtype="html")
+
+        (w,) = Gmail().uit_bericht(bericht)
+        self.assertEqual(w.url, "https://www.pararius.nl/appartement-te-huur/amsterdam/0724c58e/tweede-sweelinckstraat")
+        self.assertNotIn("geheim", str(vars(w)))
 
     def test_funda_link_geeft_adres(self):
         self.assertEqual(
@@ -608,6 +634,69 @@ class ZelfdeWoning(unittest.TestCase):
         self.assertEqual(z._beoordeel_profielen(nieuw(), Stuk(), {None: Filter(cfg)}, False), {})
         self.assertEqual(z._beoordeel(nieuw(), Stuk(), Filter(cfg), False), "advertentie niet te lezen")
         self.assertEqual(z._beoordeel(nieuw(), Leeg(), Filter(cfg), False), "geen prijs")
+
+    def test_nooit_een_link_uit_jouw_mail_in_een_groep(self):
+        """9 dec 2026: je broer kreeg een Rentola-woning met 'Gratis reageren via Pararius', en die knop was de
+        doorstuurlink uit jouw mail: hij reageerde vanuit jouw account."""
+        import yaml
+        from pathlib import Path
+
+        from woningzoeker.__main__ import Zoeker
+        from woningzoeker.filters import Filter
+        from woningzoeker.model import Woning
+
+        cfg = yaml.safe_load((Path(__file__).resolve().parent.parent / "config.yaml").read_text(encoding="utf-8"))
+        geheim = "https://url2220.pararius.nl/ls/click?upn=u001.geheim"
+
+        class Locatie:
+            def bepaal(self, w):
+                return ["Rijnbuurt"], "Rijnbuurt"
+
+        class Bron:
+            def details(self, web, w):
+                pass
+
+        class Melder:
+            verstuurd = []
+
+            def gratis_route(self, w):
+                self.verstuurd.append(w.gratis_bij)
+
+        z = Zoeker.__new__(Zoeker)
+        z.cfg, z.opslag, z.locatie, z.melder, z.web, z._bronnen = cfg, self.opslag, Locatie(), Melder(), None, {}
+
+        def woning(bron, url):
+            return Woning(bron=bron, id=f"{bron}1", url=url, straat="Lekstraat", prijs=2400, postcode="1079EK",
+                          slaapkamers=2, m2=63, plaats="Amsterdam", omschrijving="Mooi appartement. " * 30)
+
+        # 1. knop 'Gratis reageren via Pararius' bij een Rentola-woning (een rij van vóór deze reparatie)
+        self.opslag.markeer(woning("Pararius", geheim), False, "")
+        reden, k = z._beoordeel_profielen(woning("Rentola", "https://rentola.nl/x"), Bron(), {None: Filter(cfg)}, False)[None]
+        self.assertIsNone(reden)
+        self.assertEqual(k.gratis_bij[0], "Pararius")
+        self.assertTrue(k.gratis_bij[1].startswith("https://www.pararius.nl/huurwoningen/amsterdam/"), k.gratis_bij)
+
+        # 2. bericht 'staat nu ook bij Pararius' na een melding via Rentola
+        self.opslag.markeer(woning("Rentola", "https://rentola.nl/x"), True)
+        z._meld_gratis_route(woning("Pararius", geheim), "")
+        self.assertEqual(len(Melder.verstuurd), 1)
+        self.assertNotIn("geheim", str(Melder.verstuurd))
+
+    def test_oude_links_uit_de_mail_worden_gewist(self):
+        from pathlib import Path
+
+        from woningzoeker.model import Woning
+        from woningzoeker.opslag import Opslag
+
+        pad = Path(self.opslag.db.execute("PRAGMA database_list").fetchone()[2])
+        for bron, url in (("Pararius", "https://url2220.pararius.nl/ls/click?upn=geheim"),
+                          ("Funda", "https://links.funda.nl/s/c/geheim/27"),
+                          ("Hausing", "https://hausing.com/woning/1")):
+            self.opslag.markeer(Woning(bron=bron, id=bron, url=url, straat="Lekstraat", prijs=2400), False, "")
+        self.opslag.db.close()
+        self.opslag = Opslag(pad)
+        urls = dict(self.opslag.db.execute("SELECT bron, url FROM gezien"))
+        self.assertEqual(urls, {"Pararius": "", "Funda": "", "Hausing": "https://hausing.com/woning/1"})
 
 
 
